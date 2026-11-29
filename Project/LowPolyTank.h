@@ -123,6 +123,20 @@ public:
         return glm::normalize(glm::vec3(turretWorld * glm::vec4(0.f, 0.f, -1.f, 0.f)));
     }
 
+    glm::vec3 getMuzzlePosition() {
+        Mesh* barrel = barrels[(int)activeWeapon].get();
+        // 무기별 포신 앞쪽의 로컬 좌표
+        float frontZ = 0.f;
+        switch (activeWeapon) {
+            case Weapon::SingleShot: frontZ = -0.395f; break;
+            case Weapon::Automatic:  frontZ = -0.223f; break;
+            case Weapon::Cannon:     frontZ = -0.251f; break;
+        }
+        glm::mat4 modelPose = transform * glm::translate(glm::mat4(1.f), -origin);
+        glm::mat4 barrelWorld = barrel->getWorldTransform(modelPose);
+        return glm::vec3(barrelWorld * glm::vec4(0.f, 0.f, frontZ, 1.f));
+    }
+
     glm::vec3 getTopLightPosition() {
         glm::mat4 modelPose = transform * glm::translate(glm::mat4(1.f), -origin);
         return glm::vec3(topLamp->getWorldTransform(modelPose)[3]);

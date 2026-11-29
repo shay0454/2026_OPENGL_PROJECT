@@ -8,6 +8,7 @@
 #include"TextureLoader.h"
 #include"Light.h"
 #include"LowPolyTank.h"
+#include"Bullet.h"
 
 void resetGame() {
 
@@ -27,6 +28,9 @@ void inputProcess(float deltaTime, LowPolyTank& tank) {
 		0.f,
 		static_cast<float>(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) - static_cast<float>(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
 	};
+	if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::SingleShot);
+	if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Automatic);
+	if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Cannon);
 }
 
 void aimTankAtMouse(LowPolyTank& tank) {
@@ -57,8 +61,29 @@ void aimTankAtMouse(LowPolyTank& tank) {
 	tank.aimAt(glm::vec3(nearPoint) + direction * distance);
 }
 
-void update(float deltaTime) {
+void update(float deltaTime, LowPolyTank& tank, std::vector<Bullet>& bullets,
+	Light& explosionLight, float& explosionTime, float explosionDuration, float mapSize) {
+	tank.update(deltaTime);
+	explosionTime = glm::max(0.f, explosionTime - deltaTime);
 
+	// 발사된 탄은 발사 방향 유지
+	for (int i = 0; i < bullets.size();) {
+		bullets[i].update(deltaTime);
+		if (bullets[i].isExpired()) {
+			if (bullets[i].explosive) {
+				explosionLight.position = bullets[i].position;
+				float mapEdge = mapSize * 0.5f;
+				explosionLight.position.x = glm::clamp(explosionLight.position.x, -mapEdge, mapEdge);
+				explosionLight.position.z = glm::clamp(explosionLight.position.z, -mapEdge, mapEdge);
+				explosionTime = explosionDuration;
+			}
+			bullets.erase(bullets.begin() + i);
+		}
+		else {
+			i++;
+		}
+	}
+	explosionLight.intensity = 10.f * explosionTime / explosionDuration;
 }
 
 int main() {
@@ -87,6 +112,23 @@ int main() {
 	tankSpotLight.innerAngle = 15.f;
 	tankSpotLight.outerAngle = 22.f;
 	lightManger.add(tankSpotLight);
+
+	Mesh* bulletMesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
+	bulletMesh->color = { 1.f, 0.8f, 0.2f };
+	std::vector<Bullet> bullets;
+	const float bulletSpeed = 28.f;
+	const float bulletLifetime = 2.f;
+	const float automaticFireInterval = 60.f / 800.f;
+	float fireCooldown = 0.f;
+	bool wasFiring = false;
+	const float flashDuration = 0.08f;
+	float flashTime = 0.f;
+	Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
+	lightManger.add(muzzleFlash);
+	const float explosionDuration = 0.35f;
+	float explosionTime = 0.f;
+	Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);
+	lightManger.add(explosionLight);
 	
 
 	InitBuffer();
@@ -109,20 +151,55 @@ int main() {
 		float deltaTime = glfwGetTime() - curTime;
 		curTime = glfwGetTime();
 		inputProcess(deltaTime, *tank);
-		update(deltaTime);
-		tank->update(deltaTime);
+		update(deltaTime, *tank, bullets, explosionLight, explosionTime, explosionDuration, mapSize);
 		aimTankAtMouse(*tank);
 		glm::vec3 turretDirection = tank->getTurretDirection();
 		tankSpotLight.position = tank->getTopLightPosition();
 		tankSpotLight.direction = glm::normalize(turretDirection + glm::vec3(0.f, -0.22f, 0.f));
+
+		flashTime = glm::max(0.f, flashTime - deltaTime);
+		bool firing = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+		bool automatic = tank->getWeapon() == LowPolyTank::Weapon::Automatic;
+		if (!firing) fireCooldown = 0.f;
+		else if (wasFiring && automatic) fireCooldown -= deltaTime;
+
+		// 단발은 클릭할 때 한 발, 기관총은 누르는 동안 일정한 간격으로 발사한다.
+		while (firing && (automatic ? fireCooldown <= 0.f : !wasFiring)) {
+			glm::vec3 muzzlePosition = tank->getMuzzlePosition();
+			float elapsed = automatic ? -fireCooldown : 0.f;
+			bool cannon = tank->getWeapon() == LowPolyTank::Weapon::Cannon;
+			// 임시로 포탄은 0.1초 후 폭발한다.
+			float lifetime = cannon ? 0.1f : bulletLifetime;
+			if (cannon) {
+				float mapEdge = mapSize * 0.5f;
+				if (turretDirection.x > 0.f) lifetime = glm::min(lifetime, (mapEdge - muzzlePosition.x) / (turretDirection.x * bulletSpeed));
+				if (turretDirection.x < 0.f) lifetime = glm::min(lifetime, (-mapEdge - muzzlePosition.x) / (turretDirection.x * bulletSpeed));
+				if (turretDirection.z > 0.f) lifetime = glm::min(lifetime, (mapEdge - muzzlePosition.z) / (turretDirection.z * bulletSpeed));
+				if (turretDirection.z < 0.f) lifetime = glm::min(lifetime, (-mapEdge - muzzlePosition.z) / (turretDirection.z * bulletSpeed));
+				lifetime = glm::max(0.f, lifetime);
+			}
+			bullets.emplace_back(muzzlePosition + turretDirection * bulletSpeed * elapsed, turretDirection, bulletSpeed, lifetime - elapsed, cannon);
+			muzzleFlash.position = muzzlePosition + turretDirection * 0.03f + glm::vec3(0.f, 0.02f, 0.f);
+			flashTime = flashDuration;
+			if (!automatic) break;
+			fireCooldown += automaticFireInterval;
+		}
+		wasFiring = firing;
+		muzzleFlash.intensity = 3.f * flashTime / flashDuration;
 		UpdateBuffer();
 		drawScene();
+		for (auto& bullet : bullets) {
+			bullet.draw(*bulletMesh);
+		}
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 	}
 
 	lightManger.remove(tank->getTopLight());
 	lightManger.remove(tankSpotLight);
+	lightManger.remove(muzzleFlash);
+	lightManger.remove(explosionLight);
+	delete bulletMesh;
 	models.clear();
 	delete tank;
 	meshes.clear();

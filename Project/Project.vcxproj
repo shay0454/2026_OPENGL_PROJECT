@@ -159,6 +159,7 @@ glfw3.lib
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Bullet.h" />
     <ClInclude Include="Camera.h" />
     <ClCompile Include="Collision.cpp" />
     <ClInclude Include="Collision.h" />

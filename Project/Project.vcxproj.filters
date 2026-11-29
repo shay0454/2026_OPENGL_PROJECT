@@ -113,6 +113,9 @@
     <ClInclude Include="Light.h">
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
+    <ClInclude Include="Bullet.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="LowPolyTank.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
