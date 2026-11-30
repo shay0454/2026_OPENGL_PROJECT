@@ -101,6 +101,9 @@
     <ClInclude Include="Mesh.h">
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
+    <ClInclude Include="Map.h">
+      <Filter>헤더 파일\Core</Filter>
+    </ClInclude>
     <ClInclude Include="Texture.h">
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
