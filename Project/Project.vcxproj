@@ -135,6 +135,9 @@ glfw3.lib
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="CreateCodes.cpp" />
+    <ClCompile Include="BloodPool.cpp" />
+    <ClCompile Include="Enemy.cpp" />
+    <ClCompile Include="EnemyManager.cpp" />
     <ClCompile Include="global.cpp" />
     <ClCompile Include="LightManager.cpp" />
     <ClCompile Include="Mesh.cpp" />
@@ -164,6 +167,9 @@ glfw3.lib
     <ClCompile Include="Collision.cpp" />
     <ClInclude Include="Collision.h" />
     <ClInclude Include="CreateCodes.h" />
+    <ClInclude Include="BloodPool.h" />
+    <ClInclude Include="Enemy.h" />
+    <ClInclude Include="EnemyManager.h" />
     <ClInclude Include="global.h" />
     <ClInclude Include="Light.h" />
     <ClInclude Include="LightManager.h" />

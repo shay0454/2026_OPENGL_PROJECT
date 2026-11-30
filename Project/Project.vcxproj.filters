@@ -57,6 +57,15 @@
     <ClCompile Include="CreateCodes.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="BloodPool.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="Enemy.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="EnemyManager.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="LightManager.cpp">
       <Filter>소스 파일\Core</Filter>
     </ClCompile>
@@ -102,6 +111,15 @@
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
     <ClInclude Include="CreateCodes.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="BloodPool.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="Enemy.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="EnemyManager.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="ParsingObj.h">

@@ -1,10 +1,12 @@
 ﻿#include"CreateCodes.h"
-Robot* createRobot() {
+// Robot 관절 파츠(몸통·머리·팔·다리·코)를 robot에 채운다.
+// createRobot()과 적(createEnemy) 둘 다 사용
+bool buildRobotParts(Robot* robot) {
     Mesh* box = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
 
     if (!box) {
         std::cerr << "box.obj load failed\n";
-        return nullptr;
+        return false;
     }
 
     // 원본 상자 데이터를 보관
@@ -51,8 +53,6 @@ Robot* createRobot() {
 },
     };
 
-    Robot* robot = new Robot();
-
     for (Part& part : descriptions) {
         Mesh* mesh = robot->meshes.empty() ? box : new Mesh(vertices, indices, textures);
 
@@ -80,6 +80,15 @@ Robot* createRobot() {
 
         robot->meshes.push_back(mesh);
         robot->resigt(part.name, node);
+    }
+    return true;
+}
+
+Robot* createRobot() {
+    Robot* robot = new Robot();
+    if (!buildRobotParts(robot)) {
+        delete robot;
+        return nullptr;
     }
     models.push_back(robot);
     return robot;

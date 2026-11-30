@@ -1,0 +1,124 @@
+﻿#include "Enemy.h"
+#include "CreateCodes.h"
+#include "global.h"
+
+void Enemy::spawn(const glm::vec3& spawnPos, int startHp, float speed) {
+	active = true;
+	hp = startHp;
+	maxHp = startHp;
+
+	position = spawnPos;
+	position.y = 0.f;
+	moveSpeed = speed;
+	moveDirection = glm::vec3(0.f);
+	walkTime = 0.f;
+
+	contactCooldown = 0.f;
+	hitFlashTime = 0.f;
+
+	// 스폰 직후 맵 중앙 쪽을 바라보게
+	glm::vec3 toCenter = -glm::vec3(position.x, 0.f, position.z);
+	if (glm::dot(toCenter, toCenter) > 1e-6f) {
+		heading = std::atan2(toCenter.x, toCenter.z);
+	}
+
+	update(0.f);
+}
+
+void Enemy::kill() {
+	active = false;
+	hp = 0;
+	moveDirection = glm::vec3(0.f);
+}
+
+bool Enemy::takeDamage(int damage) {
+	if (!active) return false;
+
+	hp -= damage;
+	hitFlashTime = 0.08f;
+
+	if (hp <= 0) {
+		kill();
+		return true;
+	}
+	return false;
+}
+
+void Enemy::chase(const glm::vec3& target, float stopDistance) {
+	glm::vec3 toTarget = target - position;
+	toTarget.y = 0.f;
+
+	float distSq = glm::dot(toTarget, toTarget);
+
+	if (distSq <= stopDistance * stopDistance) {
+		// 플레이어에 붙었으면 제자리. 바라보는 방향만 맞춘다.
+		moveDirection = glm::vec3(0.f);
+		if (distSq > 1e-6f) {
+			heading = std::atan2(toTarget.x, toTarget.z);
+		}
+		return;
+	}
+
+	// Robot::update에서 정규화하므로 방향만 넘긴다.
+	moveDirection = toTarget;
+}
+
+void Enemy::update(float deltaTime) {
+	if (!active) return;
+
+	if (contactCooldown > 0.f) contactCooldown -= deltaTime;
+	if (hitFlashTime > 0.f) hitFlashTime -= deltaTime;
+
+	// 이동 + 걷기 애니메이션 (transform = translate * rotate)
+	Robot::update(deltaTime);
+
+	// 원본 Robot이 너무 크므로 축소
+	transform = transform * glm::scale(glm::mat4(1.f), glm::vec3(bodyScale));
+
+	// 피격 깜빡임
+	bool flashing = hitFlashTime > 0.f;
+	for (size_t i = 0; i < meshes.size() && i < baseColors.size(); ++i) {
+		meshes[i]->color = flashing ? glm::vec3(1.f) : baseColors[i];
+	}
+}
+
+void Enemy::draw() {
+	if (!active) return;
+	Robot::draw();
+}
+
+void Enemy::saveBaseColors() {
+	baseColors.clear();
+	for (Mesh* mesh : meshes) {
+		baseColors.push_back(mesh->color);
+	}
+}
+
+Enemy* createEnemy() {
+	Enemy* enemy = new Enemy();
+
+	if (!buildRobotParts(enemy)) {
+		delete enemy;
+		return nullptr;
+	}
+
+	// 일반 적 색상 (플레이어 탱크와 구분되도록 붉은 계열)
+	const glm::vec3 skin(0.85f, 0.72f, 0.58f);
+	const glm::vec3 shirt(0.62f, 0.14f, 0.12f);
+	const glm::vec3 sleeve(0.52f, 0.12f, 0.10f);
+	const glm::vec3 pants(0.18f, 0.18f, 0.24f);
+
+	enemy->getJoint("torso")->mesh->color = shirt;
+	enemy->getJoint("head")->mesh->color = skin;
+	enemy->getJoint("nose")->mesh->color = skin * 0.9f;
+	enemy->getJoint("leftShoulder")->mesh->color = sleeve;
+	enemy->getJoint("rightShoulder")->mesh->color = sleeve;
+	enemy->getJoint("leftHip")->mesh->color = pants;
+	enemy->getJoint("rightHip")->mesh->color = pants;
+
+	enemy->saveBaseColors();
+	enemy->active = false;
+
+	models.push_back(enemy);
+	return enemy;
+}
