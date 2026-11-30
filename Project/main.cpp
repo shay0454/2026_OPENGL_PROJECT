@@ -9,15 +9,35 @@
 #include"Light.h"
 #include"LowPolyTank.h"
 #include"Bullet.h"
+#include"EnemyManager.h"
+#include"BloodPool.h"
+
+EnemyManager enemyManager;
+BloodPoolManager bloodPools;
+LowPolyTank* activeTank = nullptr;
+std::vector<Bullet>* activeBullets = nullptr;
+int tankHp = 100;
+const float tankRadius = 0.4f;
+std::string lastTitle;
 
 void resetGame() {
-
+	enemyManager.reset();
+	bloodPools.reset();
+	tankHp = 100;
+	if (activeTank) {
+		activeTank->transform = glm::mat4(1.f);
+		activeTank->moveDirection = glm::vec3(0.f);
+	}
+	if (activeBullets) activeBullets->clear();
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 	if (action == GLFW_PRESS) {
 		if (key == GLFW_KEY_ESCAPE) {
 			glfwSetWindowShouldClose(window, true);
+		}
+		else if (key == GLFW_KEY_R) {
+			resetGame();
 		}
 	}
 }
@@ -69,7 +89,8 @@ void update(float deltaTime, LowPolyTank& tank, std::vector<Bullet>& bullets,
 	// 발사된 탄은 발사 방향 유지
 	for (int i = 0; i < bullets.size();) {
 		bullets[i].update(deltaTime);
-		if (bullets[i].isExpired()) {
+		bool hitEnemy = enemyManager.hitByBullet(bullets[i].position, 0.06f, bullets[i].explosive ? 30 : 10);
+		if (hitEnemy || bullets[i].isExpired()) {
 			if (bullets[i].explosive) {
 				explosionLight.position = bullets[i].position;
 				float mapEdge = mapSize * 0.5f;
@@ -84,6 +105,21 @@ void update(float deltaTime, LowPolyTank& tank, std::vector<Bullet>& bullets,
 		}
 	}
 	explosionLight.intensity = 10.f * explosionTime / explosionDuration;
+
+	const glm::vec3 tankPos(tank.transform[3]);
+	enemyManager.update(deltaTime, tankPos);
+	for (const glm::vec3& pos : enemyManager.takeKilledPositions()) bloodPools.spawn(pos);
+	bloodPools.update(deltaTime);
+	int damage = enemyManager.checkPlayerContact(tankPos, tankRadius);
+	if (damage > 0) {
+		tankHp -= damage;
+		if (tankHp <= 0) resetGame();
+	}
+	std::string title = enemyManager.statusText() + " | HP " + std::to_string(tankHp);
+	if (title != lastTitle) {
+		glfwSetWindowTitle(window, title.c_str());
+		lastTitle = title;
+	}
 }
 
 int main() {
@@ -129,7 +165,14 @@ int main() {
 	float explosionTime = 0.f;
 	Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);
 	lightManger.add(explosionLight);
-	
+
+
+	// 바닥 뒤에 등록하여 반투명 피웅덩이를 바닥 위에 그린다.
+	bloodPools.init(40);
+	enemyManager.init(30, mapSize);
+	activeTank = tank;
+	activeBullets = &bullets;
+	resetGame();
 
 	InitBuffer();
 	glfwSetWindowUserPointer(window, curCamera);
