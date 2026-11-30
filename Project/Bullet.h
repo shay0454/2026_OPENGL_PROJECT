@@ -1,0 +1,33 @@
+﻿#pragma once
+
+#include "Mesh.h"
+#include <cmath>
+
+class Bullet {
+public:
+    glm::vec3 position;
+    glm::vec3 direction;
+    float speed;
+    float lifetime;
+    bool explosive;
+
+    Bullet(glm::vec3 position, glm::vec3 direction, float speed, float lifetime, bool explosive = false)
+        : position(position), direction(direction), speed(speed), lifetime(lifetime), explosive(explosive) {}
+
+    void update(float deltaTime) {
+        position += direction * speed * glm::min(deltaTime, glm::max(0.f, lifetime));
+        lifetime -= deltaTime;
+    }
+
+    bool isExpired() const {
+        return lifetime <= 0.f;
+    }
+
+    void draw(Mesh& mesh) {
+        float yaw = std::atan2(-direction.x, -direction.z);
+        mesh.transform = glm::translate(glm::mat4(1.f), position);
+        mesh.transform = glm::rotate(mesh.transform, yaw, glm::vec3(0.f, 1.f, 0.f));
+        mesh.transform = glm::scale(mesh.transform, glm::vec3(0.04f, 0.04f, 0.12f));
+        mesh.draw();
+    }
+};
