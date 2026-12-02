@@ -70,6 +70,7 @@ void Enemy::update(float deltaTime) {
 	if (hitFlashTime > 0.f) hitFlashTime -= deltaTime;
 
 	// 이동 + 걷기 애니메이션 (transform = translate * rotate)
+	previousPosition = position;
 	Robot::update(deltaTime);
 
 	// 원본 Robot이 너무 크므로 축소

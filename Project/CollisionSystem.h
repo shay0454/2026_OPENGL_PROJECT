@@ -19,6 +19,7 @@ public:
 private:
     bool canTankOccupy(const glm::vec3& position, float radius) const;
     void resolveTank(const glm::vec3& previous);
+    glm::vec3 moveEnemy(const glm::vec3& previous, const glm::vec3& target, float radius) const;
     void resolveEnemies();
     void resolveBullets();
     int playerContact();

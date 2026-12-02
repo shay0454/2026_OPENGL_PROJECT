@@ -1,4 +1,4 @@
-#include "CollisionSystem.h"
+﻿#include "CollisionSystem.h"
 #include "Collision.h"
 #include "Map.h"
 #include "LowPolyTank.h"
@@ -40,7 +40,40 @@ void CollisionSystem::resolveTank(const glm::vec3& previous) {
     tank.syncTopLightPosition();
 }
 
+glm::vec3 CollisionSystem::moveEnemy(const glm::vec3& previous, const glm::vec3& target, float radius) const {
+    const Collider& wall = map.getBarrierCollider();
+    if (wall.type != ColliderType::Box) return target;
+
+    glm::vec3 movement = target - previous;
+    int steps = glm::max(1, static_cast<int>(std::ceil(glm::length(glm::vec2(movement.x, movement.z)) / 0.1f)));
+    glm::vec3 step = movement / static_cast<float>(steps);
+    glm::vec3 position = previous;
+    auto canMove = [&](const glm::vec3& candidate) {
+        for (const glm::vec3& center : map.getBarrierPositions()) {
+            if (collidesCircleBox(candidate, radius, center, wall.halfSize)) return false;
+        }
+        return true;
+    };
+    for (int i = 0; i < steps; ++i) {
+        glm::vec3 candidate = position;
+        candidate.x += step.x;
+        if (canMove(candidate)) position.x = candidate.x;
+        candidate = position;
+        candidate.z += step.z;
+        if (canMove(candidate)) position.z = candidate.z;
+    }
+    return position;
+}
+
 void CollisionSystem::resolveEnemies() {
+    // 스폰 지점은 맵 바깥, 맵 경계는 제한하지 않고 배리어만 검사
+    for (Enemy* enemy : enemies.pool) {
+        if (!enemy->active) continue;
+        const Collider& shape = enemy->getJoint("torso")->mesh->collider;
+        if (shape.type == ColliderType::Circle) {
+            enemy->position = moveEnemy(enemy->previousPosition, enemy->position, shape.radius);
+        }
+    }
     for (size_t i = 0; i < enemies.pool.size(); ++i) {
         Enemy* a = enemies.pool[i];
         if (!a->active) continue;
@@ -59,11 +92,11 @@ void CollisionSystem::resolveEnemies() {
             float distance = std::sqrt(distanceSquared);
             glm::vec3 direction = distance > 1e-4f ? diff / distance : glm::vec3(1.f, 0.f, 0.f);
             glm::vec3 push = direction * ((minDistance - distance) * 0.5f);
-            a->position += push;
-            b->position -= push;
+            a->position = moveEnemy(a->position, a->position + push, aShape.radius);
+            b->position = moveEnemy(b->position, b->position - push, bShape.radius);
         }
     }
-    // 겹침 해소로 바뀐 위치를 이번 프레임의 그리기 위치에도 반영한다.
+    // 겹침 해소로 바뀐 위치를 이번 프레임의 그리기 위치에도 반영
     for (Enemy* enemy : enemies.pool) {
         if (!enemy->active) continue;
         enemy->transform[3].x = enemy->position.x;
