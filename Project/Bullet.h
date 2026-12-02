@@ -6,15 +6,20 @@
 class Bullet {
 public:
     glm::vec3 position;
+    glm::vec3 previousPosition;
     glm::vec3 direction;
     float speed;
     float lifetime;
     bool explosive;
+    bool collided = false;
+    bool sweepPending = false;
 
     Bullet(glm::vec3 position, glm::vec3 direction, float speed, float lifetime, bool explosive = false)
-        : position(position), direction(direction), speed(speed), lifetime(lifetime), explosive(explosive) {}
+        : position(position), previousPosition(position), direction(direction), speed(speed), lifetime(lifetime), explosive(explosive) {}
 
     void update(float deltaTime) {
+        if (!sweepPending) previousPosition = position;
+        sweepPending = false;
         position += direction * speed * glm::min(deltaTime, glm::max(0.f, lifetime));
         lifetime -= deltaTime;
     }

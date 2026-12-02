@@ -109,6 +109,7 @@ Enemy* createEnemy() {
 	const glm::vec3 pants(0.18f, 0.18f, 0.24f);
 
 	enemy->getJoint("torso")->mesh->color = shirt;
+	enemy->getJoint("torso")->mesh->collider = Collider::circle(enemy->radius);
 	enemy->getJoint("head")->mesh->color = skin;
 	enemy->getJoint("nose")->mesh->color = skin * 0.9f;
 	enemy->getJoint("leftShoulder")->mesh->color = sleeve;

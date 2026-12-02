@@ -1,0 +1,131 @@
+#include "CollisionSystem.h"
+#include "Collision.h"
+#include "Map.h"
+#include "LowPolyTank.h"
+#include "EnemyManager.h"
+#include "Bullet.h"
+#include <cmath>
+
+CollisionSystem::CollisionSystem(const Map& map, LowPolyTank& tank, EnemyManager& enemies,
+    std::vector<Bullet>& bullets, const Mesh& bulletMesh)
+    : map(map), tank(tank), enemies(enemies), bullets(bullets), bulletMesh(bulletMesh) {}
+
+bool CollisionSystem::canTankOccupy(const glm::vec3& position, float radius) const {
+    if (std::abs(position.x) + radius > Map::totalWidth * 0.5f ||
+        std::abs(position.z) + radius > Map::totalDepth * 0.5f) return false;
+    const Collider& shape = map.getBarrierCollider();
+    if (shape.type != ColliderType::Box) return true;
+    for (const glm::vec3& center : map.getBarrierPositions()) {
+        if (collidesCircleBox(position, radius, center, shape.halfSize)) return false;
+    }
+    return true;
+}
+
+void CollisionSystem::resolveTank(const glm::vec3& previous) {
+    const Collider& shape = tank.getCollider();
+    if (shape.type != ColliderType::Circle) return;
+    glm::vec3 movement = glm::vec3(tank.transform[3]) - previous;
+    int steps = glm::max(1, static_cast<int>(std::ceil(glm::length(glm::vec2(movement.x, movement.z)) / 0.1f)));
+    glm::vec3 step = movement / static_cast<float>(steps), position = previous;
+    for (int i = 0; i < steps; ++i) {
+        glm::vec3 candidate = position;
+        candidate.x += step.x;
+        if (canTankOccupy(candidate, shape.radius)) position.x = candidate.x;
+        candidate = position;
+        candidate.z += step.z;
+        if (canTankOccupy(candidate, shape.radius)) position.z = candidate.z;
+    }
+    tank.transform[3].x = position.x;
+    tank.transform[3].z = position.z;
+    tank.syncTopLightPosition();
+}
+
+void CollisionSystem::resolveEnemies() {
+    for (size_t i = 0; i < enemies.pool.size(); ++i) {
+        Enemy* a = enemies.pool[i];
+        if (!a->active) continue;
+        const Collider& aShape = a->getJoint("torso")->mesh->collider;
+        if (aShape.type != ColliderType::Circle) continue;
+        for (size_t j = i + 1; j < enemies.pool.size(); ++j) {
+            Enemy* b = enemies.pool[j];
+            if (!b->active) continue;
+            const Collider& bShape = b->getJoint("torso")->mesh->collider;
+            if (bShape.type != ColliderType::Circle) continue;
+            glm::vec3 diff = a->position - b->position;
+            diff.y = 0.f;
+            float minDistance = aShape.radius + bShape.radius;
+            float distanceSquared = glm::dot(diff, diff);
+            if (distanceSquared >= minDistance * minDistance) continue;
+            float distance = std::sqrt(distanceSquared);
+            glm::vec3 direction = distance > 1e-4f ? diff / distance : glm::vec3(1.f, 0.f, 0.f);
+            glm::vec3 push = direction * ((minDistance - distance) * 0.5f);
+            a->position += push;
+            b->position -= push;
+        }
+    }
+    // 겹침 해소로 바뀐 위치를 이번 프레임의 그리기 위치에도 반영한다.
+    for (Enemy* enemy : enemies.pool) {
+        if (!enemy->active) continue;
+        enemy->transform[3].x = enemy->position.x;
+        enemy->transform[3].z = enemy->position.z;
+    }
+}
+
+void CollisionSystem::resolveBullets() {
+    const Collider& bulletShape = bulletMesh.collider;
+    if (bulletShape.type != ColliderType::Circle) return;
+    const Collider& wall = map.getBarrierCollider();
+    for (Bullet& bullet : bullets) {
+        float closest = 2.f, time;
+        Enemy* hitEnemy = nullptr;
+        if (wall.type == ColliderType::Box) {
+            for (const glm::vec3& center : map.getBarrierPositions()) {
+                if (segmentBox(bullet.previousPosition, bullet.position, center, wall.halfSize, time) && time < closest) {
+                    closest = time;
+                    hitEnemy = nullptr;
+                }
+            }
+        }
+        for (Enemy* enemy : enemies.pool) {
+            if (!enemy->active) continue;
+            const Collider& shape = enemy->getJoint("torso")->mesh->collider;
+            if (shape.type != ColliderType::Circle) continue;
+            if (segmentCircle(bullet.previousPosition, bullet.position, enemy->position,
+                bulletShape.radius + shape.radius, time) && time < closest) {
+                closest = time;
+                hitEnemy = enemy;
+            }
+        }
+        if (closest <= 1.f) {
+            bullet.position = glm::mix(bullet.previousPosition, bullet.position, closest);
+            bullet.collided = true;
+            if (hitEnemy) enemies.damageEnemy(*hitEnemy, bullet.explosive ? 30 : 10);
+        }
+    }
+}
+
+int CollisionSystem::playerContact() {
+    int damage = 0;
+    const Collider& player = tank.getCollider();
+    if (player.type != ColliderType::Circle) return 0;
+    glm::vec3 playerPos(tank.transform[3]);
+    for (Enemy* enemy : enemies.pool) {
+        if (!enemy->active || enemy->contactCooldown > 0.f) continue;
+        const Collider& shape = enemy->getJoint("torso")->mesh->collider;
+        if (shape.type != ColliderType::Circle) continue;
+        glm::vec2 diff(playerPos.x - enemy->position.x, playerPos.z - enemy->position.z);
+        float reach = player.radius + shape.radius * 1.6f;
+        if (glm::dot(diff, diff) <= reach * reach) {
+            damage += enemies.contactDamage;
+            enemy->contactCooldown = enemies.contactInterval;
+        }
+    }
+    return damage;
+}
+
+int CollisionSystem::update(const glm::vec3& previousTankPosition) {
+    resolveTank(previousTankPosition);
+    resolveEnemies();
+    resolveBullets();
+    return playerContact();
+}

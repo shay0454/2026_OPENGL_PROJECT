@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include"Collision.h"
+#include <cmath>
 
 OBB makeOBB(Mesh& mesh, glm::mat4& world) {
     OBB box;
@@ -87,5 +88,53 @@ bool intersects(OBB& a, OBB& b) {
         }
     }
 
+    return true;
+}
+
+bool collidesCircleBox(const glm::vec3& circlePos, float radius,
+    const glm::vec3& boxPos, const glm::vec2& halfSize) {
+    glm::vec2 p(circlePos.x, circlePos.z);
+    glm::vec2 center(boxPos.x, boxPos.z);
+    glm::vec2 closest = glm::clamp(p, center - halfSize, center + halfSize);
+    glm::vec2 offset = p - closest;
+    return glm::dot(offset, offset) < radius * radius;
+}
+
+bool segmentBox(const glm::vec3& start, const glm::vec3& end,
+    const glm::vec3& boxPos, const glm::vec2& halfSize, float& time) {
+    glm::vec2 a(start.x, start.z), d(end.x - start.x, end.z - start.z);
+    glm::vec2 center(boxPos.x, boxPos.z);
+    float enter = 0.f, exit = 1.f;
+    for (int axis = 0; axis < 2; ++axis) {
+        float lo = center[axis] - halfSize[axis];
+        float hi = center[axis] + halfSize[axis];
+        if (std::abs(d[axis]) < 1e-6f) {
+            if (a[axis] < lo || a[axis] > hi) return false;
+            continue;
+        }
+        float t1 = (lo - a[axis]) / d[axis];
+        float t2 = (hi - a[axis]) / d[axis];
+        enter = glm::max(enter, glm::min(t1, t2));
+        exit = glm::min(exit, glm::max(t1, t2));
+        if (enter > exit) return false;
+    }
+    time = enter;
+    return true;
+}
+
+bool segmentCircle(const glm::vec3& start, const glm::vec3& end,
+    const glm::vec3& center, float radius, float& time) {
+    glm::vec2 p(start.x - center.x, start.z - center.z);
+    glm::vec2 d(end.x - start.x, end.z - start.z);
+    float c = glm::dot(p, p) - radius * radius;
+    if (c <= 0.f) { time = 0.f; return true; }
+    float a = glm::dot(d, d);
+    if (a < 1e-12f) return false;
+    float b = glm::dot(p, d);
+    float discriminant = b * b - a * c;
+    if (discriminant < 0.f) return false;
+    float t = (-b - std::sqrt(discriminant)) / a;
+    if (t < 0.f || t > 1.f) return false;
+    time = t;
     return true;
 }
