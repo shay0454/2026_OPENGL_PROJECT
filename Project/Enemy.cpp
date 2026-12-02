@@ -70,6 +70,7 @@ void Enemy::update(float deltaTime) {
 	if (hitFlashTime > 0.f) hitFlashTime -= deltaTime;
 
 	// 이동 + 걷기 애니메이션 (transform = translate * rotate)
+	previousPosition = position;
 	Robot::update(deltaTime);
 
 	// 원본 Robot이 너무 크므로 축소
@@ -109,6 +110,7 @@ Enemy* createEnemy() {
 	const glm::vec3 pants(0.18f, 0.18f, 0.24f);
 
 	enemy->getJoint("torso")->mesh->color = shirt;
+	enemy->getJoint("torso")->mesh->collider = Collider::circle(enemy->radius);
 	enemy->getJoint("head")->mesh->color = skin;
 	enemy->getJoint("nose")->mesh->color = skin * 0.9f;
 	enemy->getJoint("leftShoulder")->mesh->color = sleeve;

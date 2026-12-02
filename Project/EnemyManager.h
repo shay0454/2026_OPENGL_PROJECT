@@ -13,16 +13,10 @@ struct WaveInfo {
 
 // 일반 적 스폰·추격·피격·웨이브·점수 관리
 //
-// [탱크와 연결하는 방법]
-//   매 프레임:
-//     enemyManager.update(deltaTime, player위치);
-//     player HP -= enemyManager.checkPlayerContact(player위치, player반지름);
-//   총알마다:
-//     if (enemyManager.hitByBullet(총알위치, 총알반지름, 피해량)) 총알 소멸;
 //   보스:
 //     enemyManager.allWavesCleared == true 가 되면 보스 등장
 //
-// 충돌은 위에서 내려다보는 게임이므로 XZ 평면 거리(높이 무시)로 판정한다.
+// 충돌 판정은 CollisionSystem에서 처리한다.
 class EnemyManager {
 public:
 	std::vector<Enemy*> pool;
@@ -56,11 +50,7 @@ public:
 
 	void update(float deltaTime, const glm::vec3& playerPos);
 
-	// 플레이어와 닿은 적들의 피해 합. 쿨다운이 지난 적만 피해를 준다.
-	int checkPlayerContact(const glm::vec3& playerPos, float playerRadius);
-
-	// 총알이 적에 맞았으면 true(총알은 소멸시키면 됨). 처치 시 점수 증가.
-	bool hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damage);
+	void damageEnemy(Enemy& enemy, int damage);
 
 	Enemy* findNearest(const glm::vec3& pos);
 
@@ -72,6 +62,5 @@ public:
 private:
 	void startWave(int index);
 	bool spawnOne();
-	void separateEnemies();
 	static float distanceXZSq(const glm::vec3& a, const glm::vec3& b);
 };

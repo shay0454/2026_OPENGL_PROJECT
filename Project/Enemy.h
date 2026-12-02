@@ -14,6 +14,7 @@ public:
 
 	float bodyScale = 0.18f;  // Robot 원본 키(약 4.1) → 약 0.74
 	float radius = 0.22f;     // 충돌 반지름(월드 단위, XZ 평면 기준)
+	glm::vec3 previousPosition{ 0.f };
 
 	float contactCooldown = 0.f; // 플레이어 접촉 피해 쿨다운
 	float hitFlashTime = 0.f;    // 피격 시 하얗게 깜빡이는 시간

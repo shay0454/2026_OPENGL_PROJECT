@@ -165,7 +165,10 @@ glfw3.lib
     <ClInclude Include="Bullet.h" />
     <ClInclude Include="Camera.h" />
     <ClCompile Include="Collision.cpp" />
+    <ClCompile Include="CollisionSystem.cpp" />
     <ClInclude Include="Collision.h" />
+    <ClInclude Include="CollisionSystem.h" />
+    <ClInclude Include="Collider.h" />
     <ClInclude Include="CreateCodes.h" />
     <ClInclude Include="BloodPool.h" />
     <ClInclude Include="Enemy.h" />

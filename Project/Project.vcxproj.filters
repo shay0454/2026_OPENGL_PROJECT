@@ -54,6 +54,9 @@
     <ClCompile Include="Collision.cpp">
       <Filter>소스 파일\Core</Filter>
     </ClCompile>
+    <ClCompile Include="CollisionSystem.cpp">
+      <Filter>소스 파일\Core</Filter>
+    </ClCompile>
     <ClCompile Include="CreateCodes.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -129,6 +132,12 @@
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
     <ClInclude Include="Collision.h">
+      <Filter>헤더 파일\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="CollisionSystem.h">
+      <Filter>헤더 파일\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Collider.h">
       <Filter>헤더 파일\Core</Filter>
     </ClInclude>
     <ClInclude Include="Light.h">

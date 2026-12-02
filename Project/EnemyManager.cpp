@@ -1,4 +1,4 @@
-﻿#include "EnemyManager.h"
+#include "EnemyManager.h"
 #include "Random.h"
 
 void EnemyManager::init(int poolSize, float mapSize) {
@@ -120,73 +120,14 @@ void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
 		enemy->chase(playerPos, enemy->radius * 1.5f);
 		enemy->update(deltaTime);
 	}
-
-	// 3) 적끼리 겹치지 않게 밀어내기
-	separateEnemies();
 }
 
-void EnemyManager::separateEnemies() {
-	for (size_t i = 0; i < pool.size(); ++i) {
-		Enemy* a = pool[i];
-		if (!a->active) continue;
-
-		for (size_t j = i + 1; j < pool.size(); ++j) {
-			Enemy* b = pool[j];
-			if (!b->active) continue;
-
-			glm::vec3 diff = a->position - b->position;
-			diff.y = 0.f;
-			float minDist = a->radius + b->radius;
-			float distSq = glm::dot(diff, diff);
-
-			if (distSq >= minDist * minDist) continue;
-
-			float dist = std::sqrt(distSq);
-			glm::vec3 dir = dist > 1e-4f
-				? diff / dist
-				: glm::vec3(Random::flt(-1.f, 1.f), 0.f, Random::flt(-1.f, 1.f));
-			if (dist <= 1e-4f && glm::dot(dir, dir) > 1e-6f) dir = glm::normalize(dir);
-
-			glm::vec3 push = dir * ((minDist - dist) * 0.5f);
-			a->position += push;
-			b->position -= push;
-		}
+void EnemyManager::damageEnemy(Enemy& enemy, int damage) {
+	glm::vec3 deathPos = enemy.position;
+	if (enemy.takeDamage(damage)) {
+		score += killScore;
+		killedPositions.push_back(deathPos);
 	}
-}
-
-int EnemyManager::checkPlayerContact(const glm::vec3& playerPos, float playerRadius) {
-	int totalDamage = 0;
-
-	for (Enemy* enemy : pool) {
-		if (!enemy->active) continue;
-		if (enemy->contactCooldown > 0.f) continue;
-
-		// 추격 정지 거리(radius*1.5)보다 조금 넓게 잡아야 붙은 적이 공격한다
-		float reach = playerRadius + enemy->radius * 1.6f;
-		if (distanceXZSq(enemy->position, playerPos) <= reach * reach) {
-			totalDamage += contactDamage;
-			enemy->contactCooldown = contactInterval;
-		}
-	}
-
-	return totalDamage;
-}
-
-bool EnemyManager::hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damage) {
-	for (Enemy* enemy : pool) {
-		if (!enemy->active) continue;
-
-		float reach = bulletRadius + enemy->radius;
-		if (distanceXZSq(enemy->position, bulletPos) > reach * reach) continue;
-
-		glm::vec3 deathPos = enemy->position;
-		if (enemy->takeDamage(damage)) {
-			score += killScore;
-			killedPositions.push_back(deathPos);
-		}
-		return true; // 총알 하나는 적 하나만 맞힌다
-	}
-	return false;
 }
 
 Enemy* EnemyManager::findNearest(const glm::vec3& pos) {
