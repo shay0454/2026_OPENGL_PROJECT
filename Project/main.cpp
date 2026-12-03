@@ -240,7 +240,7 @@ int main() {
 
 
 	// 바닥 뒤에 등록하여 반투명 피웅덩이를 바닥 위에 그림
-	bloodPools.init(40);
+	bloodPools.init(80); // 중첩되며 커지므로 넉넉하게 (5웨이브 적 72마리)
 	enemyManager.init(30, Map::totalWidth, Map::totalDepth);
 	CollisionSystem collision(*map, *tank, enemyManager, bullets, *bulletMesh);
 	collisionSystem = &collision;
