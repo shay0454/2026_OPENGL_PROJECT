@@ -153,6 +153,7 @@ glfw3.lib
     </ClCompile>
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="ParsingObj.cpp" />
+    <ClCompile Include="PlayerHitFeedback.cpp" />
     <ClCompile Include="UIRenderer.cpp" />
     <ClCompile Include="main.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
@@ -190,6 +191,7 @@ glfw3.lib
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClInclude>
     <ClInclude Include="ParsingObj.h" />
+    <ClInclude Include="PlayerHitFeedback.h" />
     <ClInclude Include="Random.h" />
     <ClInclude Include="stb_image.h" />
     <ClInclude Include="TextureLoader.h" />

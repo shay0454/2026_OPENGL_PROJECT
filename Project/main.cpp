@@ -15,6 +15,7 @@
 #include"CollisionSystem.h"
 #include"Explosion.h"
 #include"GameUI.h"
+#include"PlayerHitFeedback.h"
 
 EnemyManager enemyManager;
 BloodPoolManager bloodPools;
@@ -27,6 +28,7 @@ bool showCollisionDebug = false;
 // 시작 화면 → 전투 → 결과(승리/패배)
 GameState gameState = GameState::Title;
 GameUI gameUI;
+PlayerHitFeedback hitFeedback;
 
 struct FireState {
 	float cooldown = 0.f;
@@ -62,6 +64,7 @@ void resetGame() {
 	if (activeBullets) activeBullets->clear();
 	if (explosionManager) explosionManager->reset();
 	gameUI.reset(tankHp);
+	if (activeTank) hitFeedback.reset(*activeTank);
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -131,6 +134,7 @@ void update(float deltaTime) {
     LowPolyTank& tank = *activeTank;
     glm::vec3 previousTankPosition(tank.transform[3]);
     tank.update(deltaTime);
+    hitFeedback.update(deltaTime, tank); // 넉백 이동도 아래 충돌 보정을 거친다
     for (Bullet& bullet : bullets) bullet.update(deltaTime);
     enemyManager.update(deltaTime, glm::vec3(tank.transform[3]), tank.getCollider().radius);
 
@@ -160,8 +164,10 @@ void update(float deltaTime) {
     if (int clearedWave = enemyManager.takeClearedWave(&waveBonus)) {
         gameUI.onWaveCleared(clearedWave, waveBonus);
     }
-    if (damage > 0) {
+    // 맞은 직후 잠깐은 무적 (여러 마리에게 동시에 맞아 순삭되는 것 방지)
+    if (damage > 0 && !hitFeedback.isInvulnerable()) {
         tankHp = glm::max(0, tankHp - damage);
+        hitFeedback.trigger(collisionSystem->getLastHitDirection());
         gameUI.onPlayerDamaged(damage, glm::vec3(tank.transform[3]));
         if (tankHp <= 0) gameState = GameState::Defeat;
     }
@@ -283,6 +289,7 @@ int main() {
 	glm::vec3 viewDirection = glm::normalize(cameraOffset);
 	curCamera->cameraTarget = { 0.f, wallHeight * 0.5f, 0.f };
 	curCamera->cameraPosition = curCamera->cameraTarget + cameraOffset;
+	const glm::vec3 baseCameraTarget = curCamera->cameraTarget; // 화면 흔들림 기준
 	curCamera->perspectiveMode = false;
 	curCamera->orthoHalfHeight =
 		(Map::totalDepth * viewDirection.y + wallHeight * viewDirection.z) * 0.5f + cameraMargin;
@@ -297,6 +304,10 @@ int main() {
 			inputProcess(deltaTime);
 			update(deltaTime);
 		}
+		// 피격 시 화면 흔들림
+		curCamera->cameraTarget = baseCameraTarget + hitFeedback.cameraShakeOffset();
+		curCamera->cameraPosition = curCamera->cameraTarget + cameraOffset;
+
 		UpdateBuffer();
 		drawScene();
 
