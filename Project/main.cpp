@@ -13,6 +13,7 @@
 #include"EnemyManager.h"
 #include"BloodPool.h"
 #include"CollisionSystem.h"
+#include"Explosion.h"
 
 EnemyManager enemyManager;
 BloodPoolManager bloodPools;
@@ -35,6 +36,7 @@ Map* map = nullptr;
 Mesh* bulletMesh = nullptr;
 std::vector<Bullet> bullets;
 CollisionSystem* collisionSystem = nullptr;
+ExplosionManager* explosionManager = nullptr;
 FireState fire;
 Light tankSpotLight({ 0.f, 0.f, 0.f }, { 1.f, 0.9f, 0.76f }, 2.f);
 Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
@@ -52,6 +54,7 @@ void resetGame() {
 		activeTank->moveDirection = glm::vec3(0.f);
 	}
 	if (activeBullets) activeBullets->clear();
+	if (explosionManager) explosionManager->reset();
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -115,11 +118,13 @@ void update(float deltaTime) {
 
     // 이동 후 충돌 검사와 위치 보정을 한 번에 수행한다.
     int damage = collisionSystem->update(previousTankPosition);
+    explosionManager->update(deltaTime);
     explosionTime = glm::max(0.f, explosionTime - deltaTime);
     for (size_t i = 0; i < bullets.size();) {
         if (bullets[i].collided || bullets[i].isExpired()) {
             if (bullets[i].explosive && bullets[i].collided) {
                 collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 30);
+                explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
                 explosionLight.position = bullets[i].position;
                 explosionLight.position.x = glm::clamp(explosionLight.position.x, -Map::totalWidth * 0.5f, Map::totalWidth * 0.5f);
                 explosionLight.position.z = glm::clamp(explosionLight.position.z, -Map::totalDepth * 0.5f, Map::totalDepth * 0.5f);
@@ -202,6 +207,16 @@ int main() {
 		glfwTerminate();
 		return 1;
 	}
+	explosionManager = new ExplosionManager(pg);
+	if (!explosionManager->isReady()) {
+		delete explosionManager;
+		delete map;
+		delete plane;
+		meshes.clear();
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return 1;
+	}
 
 	LowPolyTank* tank = new LowPolyTank(pg);
 	tank->syncTopLightPosition();
@@ -260,6 +275,7 @@ int main() {
 	lightManger.remove(muzzleFlash);
 	lightManger.remove(explosionLight);
 	delete bulletMesh;
+	delete explosionManager;
 	delete map;
 	delete plane;
 	models.clear();

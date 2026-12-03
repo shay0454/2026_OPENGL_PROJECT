@@ -171,6 +171,7 @@ glfw3.lib
     <ClInclude Include="Collider.h" />
     <ClInclude Include="CreateCodes.h" />
     <ClInclude Include="BloodPool.h" />
+    <ClInclude Include="Explosion.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="EnemyManager.h" />
     <ClInclude Include="global.h" />
