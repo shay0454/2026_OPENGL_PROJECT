@@ -21,6 +21,7 @@ LowPolyTank* activeTank = nullptr;
 std::vector<Bullet>* activeBullets = nullptr;
 int tankHp = 100;
 std::string lastTitle;
+bool showCollisionDebug = false;
 
 struct FireState {
 	float cooldown = 0.f;
@@ -64,6 +65,9 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 		}
 		else if (key == GLFW_KEY_R) {
 			resetGame();
+		}
+		else if (key == GLFW_KEY_F3) {
+			showCollisionDebug = !showCollisionDebug;
 		}
 	}
 }
@@ -274,6 +278,7 @@ int main() {
 	lightManger.remove(tankSpotLight);
 	lightManger.remove(muzzleFlash);
 	lightManger.remove(explosionLight);
+	collisionSystem->releaseDebug();
 	delete bulletMesh;
 	delete explosionManager;
 	delete map;
