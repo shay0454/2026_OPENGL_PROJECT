@@ -137,6 +137,7 @@ glfw3.lib
     <ClCompile Include="CreateCodes.cpp" />
     <ClCompile Include="BloodPool.cpp" />
     <ClCompile Include="Enemy.cpp" />
+    <ClCompile Include="GameUI.cpp" />
     <ClCompile Include="EnemyManager.cpp" />
     <ClCompile Include="global.cpp" />
     <ClCompile Include="LightManager.cpp" />
@@ -152,6 +153,7 @@ glfw3.lib
     </ClCompile>
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="ParsingObj.cpp" />
+    <ClCompile Include="UIRenderer.cpp" />
     <ClCompile Include="main.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
@@ -172,6 +174,7 @@ glfw3.lib
     <ClInclude Include="CreateCodes.h" />
     <ClInclude Include="BloodPool.h" />
     <ClInclude Include="Explosion.h" />
+    <ClInclude Include="GameUI.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="EnemyManager.h" />
     <ClInclude Include="global.h" />
@@ -190,6 +193,7 @@ glfw3.lib
     <ClInclude Include="Random.h" />
     <ClInclude Include="stb_image.h" />
     <ClInclude Include="TextureLoader.h" />
+    <ClInclude Include="UIRenderer.h" />
     <ClInclude Include="Texture.h" />
     <ClInclude Include="Vertex.h" />
   </ItemGroup>

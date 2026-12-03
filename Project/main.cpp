@@ -14,6 +14,7 @@
 #include"BloodPool.h"
 #include"CollisionSystem.h"
 #include"Explosion.h"
+#include"GameUI.h"
 
 EnemyManager enemyManager;
 BloodPoolManager bloodPools;
@@ -22,6 +23,10 @@ std::vector<Bullet>* activeBullets = nullptr;
 int tankHp = 100;
 std::string lastTitle;
 bool showCollisionDebug = false;
+
+// 시작 화면 → 전투 → 결과(승리/패배)
+GameState gameState = GameState::Title;
+GameUI gameUI;
 
 struct FireState {
 	float cooldown = 0.f;
@@ -56,6 +61,7 @@ void resetGame() {
 	}
 	if (activeBullets) activeBullets->clear();
 	if (explosionManager) explosionManager->reset();
+	gameUI.reset(tankHp);
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -63,8 +69,16 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 		if (key == GLFW_KEY_ESCAPE) {
 			glfwSetWindowShouldClose(window, true);
 		}
-		else if (key == GLFW_KEY_R) {
+		// 시작 화면: Enter로 게임 시작
+		else if ((key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) && gameState == GameState::Title) {
 			resetGame();
+			gameState = GameState::Playing;
+		}
+		// 결과 화면: R로 재시작
+		else if (key == GLFW_KEY_R &&
+			(gameState == GameState::Victory || gameState == GameState::Defeat)) {
+			resetGame();
+			gameState = GameState::Playing;
 		}
 		else if (key == GLFW_KEY_F3) {
 			showCollisionDebug = !showCollisionDebug;
@@ -142,9 +156,18 @@ void update(float deltaTime) {
     explosionLight.intensity = 10.f * explosionTime / explosionDuration;
     for (const glm::vec3& pos : enemyManager.takeKilledPositions()) bloodPools.spawn(pos);
     bloodPools.update(deltaTime);
+    int waveBonus = 0;
+    if (int clearedWave = enemyManager.takeClearedWave(&waveBonus)) {
+        gameUI.onWaveCleared(clearedWave, waveBonus);
+    }
     if (damage > 0) {
-        tankHp -= damage;
-        if (tankHp <= 0) resetGame();
+        tankHp = glm::max(0, tankHp - damage);
+        gameUI.onPlayerDamaged(damage, glm::vec3(tank.transform[3]));
+        if (tankHp <= 0) gameState = GameState::Defeat;
+    }
+    // 임시 승리 조건: 5웨이브 클리어 (보스 추가 시 "보스 처치"로 변경)
+    if (enemyManager.allWavesCleared && gameState == GameState::Playing) {
+        gameState = GameState::Victory;
     }
     std::string title = enemyManager.statusText() + " | HP " + std::to_string(tankHp);
     if (title != lastTitle) {
@@ -249,6 +272,8 @@ int main() {
 	resetGame();
 
 	InitBuffer();
+	gameUI.init();
+	gameState = GameState::Title;
 	glfwSetWindowUserPointer(window, curCamera);
 	glfwSetKeyCallback(window, callback);
 
@@ -267,10 +292,35 @@ int main() {
 	while (!glfwWindowShouldClose(window)) {
 		float deltaTime = glfwGetTime() - curTime;
 		curTime = glfwGetTime();
-		inputProcess(deltaTime);
-		update(deltaTime);
+		// 전투 중일 때만 게임이 진행된다 (시작·결과 화면에서는 멈춤)
+		if (gameState == GameState::Playing) {
+			inputProcess(deltaTime);
+			update(deltaTime);
+		}
 		UpdateBuffer();
 		drawScene();
+
+		// UI는 3D 장면 위에 마지막으로 그린다
+		HudInfo hud;
+		hud.hp = tankHp;
+		hud.maxHp = 100;
+		hud.score = enemyManager.score;
+		hud.wave = enemyManager.waveNumber();
+		hud.totalWaves = enemyManager.totalWaves();
+		hud.enemies = enemyManager.remainingInWave();
+		hud.waveBreak = !enemyManager.waveRunning && !enemyManager.allWavesCleared;
+		hud.nextWave = enemyManager.currentWave + 2;
+		hud.breakTimeLeft = enemyManager.breakTimer;
+		hud.weapon = static_cast<int>(tank->getWeapon());
+		{
+			int fbW = 1, fbH = 1;
+			glfwGetFramebufferSize(window, &fbW, &fbH);
+			float aspect = fbH > 0 ? static_cast<float>(fbW) / fbH : 1.f;
+			hud.viewProjection = curCamera->getProjection(aspect) * curCamera->getView();
+		}
+		gameUI.update(deltaTime, tankHp);
+		gameUI.draw(gameState, hud);
+
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 	}

@@ -1,0 +1,38 @@
+﻿#pragma once
+#include "OpenGLInit.h"
+#include <string>
+
+// 화면 위에 2D 사각형·글자를 그리는 렌더러
+// - 직교 투영(픽셀 좌표, 왼쪽 위가 (0,0))
+// - 조명 없는 전용 셰이더 사용 → 장면 밝기와 상관없이 항상 같은 색
+// - 글자는 5x7 픽셀 폰트를 사각형으로 그린다 (영문 대문자, 숫자, 일부 기호)
+class UIRenderer {
+public:
+	int width = 0;   // 현재 프레임버퍼 크기
+	int height = 0;
+
+	bool init();
+	void begin(int framebufferWidth, int framebufferHeight);
+	void end();
+
+	void rect(float x, float y, float w, float h, const glm::vec4& color);
+	void rectOutline(float x, float y, float w, float h, float thickness, const glm::vec4& color);
+
+	// pixel: 폰트 한 칸의 크기(픽셀). 글자 하나 = 5칸 너비, 7칸 높이
+	void text(const std::string& str, float x, float y, float pixel, const glm::vec4& color);
+	void textCentered(const std::string& str, float centerX, float y, float pixel, const glm::vec4& color);
+	void textRight(const std::string& str, float rightX, float y, float pixel, const glm::vec4& color);
+	float textWidth(const std::string& str, float pixel) const;
+	static float textHeight(float pixel) { return 7.f * pixel; }
+
+private:
+	GLuint program = 0;
+	GLuint vao = 0;
+	GLuint vbo = 0;
+	GLint projectionLoc = -1;
+	GLint rectLoc = -1;
+	GLint colorLoc = -1;
+	bool ready = false;
+
+	void drawGlyph(char c, float x, float y, float pixel);
+};
