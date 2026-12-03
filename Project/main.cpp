@@ -129,7 +129,8 @@ void update(float deltaTime) {
             if (bullets[i].explosive && bullets[i].collided) {
                 collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 30);
                 explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
-                explosionLight.position = bullets[i].position;
+                // 배리어에 맞았을 때만 조명을 벽 표면 바깥으로 조금 옮긴다.
+                explosionLight.position = bullets[i].position + bullets[i].barrierNormal * 0.15f;
                 explosionLight.position.x = glm::clamp(explosionLight.position.x, -Map::totalWidth * 0.5f, Map::totalWidth * 0.5f);
                 explosionLight.position.z = glm::clamp(explosionLight.position.z, -Map::totalDepth * 0.5f, Map::totalDepth * 0.5f);
                 explosionTime = explosionDuration;

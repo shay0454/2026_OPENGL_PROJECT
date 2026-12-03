@@ -13,6 +13,7 @@ public:
     bool explosive;
     bool collided = false;
     bool sweepPending = false;
+    glm::vec3 barrierNormal{ 0.f };
 
     Bullet(glm::vec3 position, glm::vec3 direction, float speed, float lifetime, bool explosive = false)
         : position(position), previousPosition(position), direction(direction), speed(speed), lifetime(lifetime), explosive(explosive) {}

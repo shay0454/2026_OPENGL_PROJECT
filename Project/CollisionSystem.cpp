@@ -115,6 +115,8 @@ void CollisionSystem::resolveBullets() {
         float closest = 2.f, time;
         Enemy* hitEnemy = nullptr;
         bool hitBoundary = false;
+        bool hitBarrier = false;
+        glm::vec3 barrierCenter(0.f);
         const float halfWidth = Map::totalWidth * 0.5f;
         const float halfDepth = Map::totalDepth * 0.5f;
         // 포신이 이미 맵 밖에 있는 경우에도 경계에서 충돌시킨다.
@@ -138,6 +140,8 @@ void CollisionSystem::resolveBullets() {
                     closest = time;
                     hitEnemy = nullptr;
                     hitBoundary = false;
+                    hitBarrier = true;
+                    barrierCenter = center;
                 }
             }
         }
@@ -150,6 +154,7 @@ void CollisionSystem::resolveBullets() {
                 closest = time;
                 hitEnemy = enemy;
                 hitBoundary = false;
+                hitBarrier = false;
             }
         }
         if (closest <= 1.f) {
@@ -157,6 +162,16 @@ void CollisionSystem::resolveBullets() {
             if (hitBoundary) {
                 bullet.position.x = glm::clamp(bullet.position.x, -halfWidth, halfWidth);
                 bullet.position.z = glm::clamp(bullet.position.z, -halfDepth, halfDepth);
+            }
+            if (hitBarrier) {
+                // 충돌 지점에서 가장 가까운 배리어 면의 바깥 방향을 저장한다.
+                glm::vec2 local(bullet.position.x - barrierCenter.x, bullet.position.z - barrierCenter.z);
+                float distanceX = std::abs(std::abs(local.x) - wall.halfSize.x);
+                float distanceZ = std::abs(std::abs(local.y) - wall.halfSize.y);
+                if (distanceX < distanceZ)
+                    bullet.barrierNormal = { local.x < 0.f ? -1.f : 1.f, 0.f, 0.f };
+                else
+                    bullet.barrierNormal = { 0.f, 0.f, local.y < 0.f ? -1.f : 1.f };
             }
             bullet.collided = true;
             if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
