@@ -67,6 +67,9 @@ public:
 	int waveNumber() const { return currentWave + 1; } // 화면 표시용(1부터)
 	int totalWaves() const { return (int)waves.size(); }
 	int remainingInWave() const; // 이번 웨이브에서 아직 안 나온 적 + 살아있는 적
+
+	// [디버그] 남은 웨이브를 건너뛰고 보스 등장 상태로 (점수 변화 없음)
+	void debugSkipToBoss();
 	std::string statusText() const; // 창 제목용
 
 private:

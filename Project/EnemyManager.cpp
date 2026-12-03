@@ -90,6 +90,17 @@ bool EnemyManager::isOutsideMap(const Enemy& enemy) const {
 		|| std::abs(enemy.position.z) + enemy.radius > mapHalfDepth;
 }
 
+void EnemyManager::debugSkipToBoss() {
+	for (Enemy* enemy : pool) enemy->kill();
+	currentWave = totalWaves() - 1;
+	spawnedInWave = waves.empty() ? 0 : waves[currentWave].enemyCount;
+	waveRunning = false;
+	breakTimer = 0.f;
+	allWavesCleared = true;
+	clearedWave = 0;
+	std::cout << "[디버그] 보스전으로 이동\n";
+}
+
 int EnemyManager::takeClearedWave(int* bonus) {
 	int wave = clearedWave;
 	if (bonus) *bonus = clearedBonus;

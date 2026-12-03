@@ -16,6 +16,7 @@
 #include"Explosion.h"
 #include"GameUI.h"
 #include"PlayerHitFeedback.h"
+#include"Boss.h"
 
 EnemyManager enemyManager;
 BloodPoolManager bloodPools;
@@ -29,6 +30,10 @@ bool showCollisionDebug = false;
 GameState gameState = GameState::Title;
 GameUI gameUI;
 PlayerHitFeedback hitFeedback;
+Boss* boss = nullptr;
+Mesh* bossShellMesh = nullptr;
+bool bossSpawned = false;
+float victoryDelay = 0.f; // 보스 처치 후 결과 화면까지 잠깐 기다림
 
 struct FireState {
 	float cooldown = 0.f;
@@ -65,6 +70,18 @@ void resetGame() {
 	if (explosionManager) explosionManager->reset();
 	gameUI.reset(tankHp);
 	if (activeTank) hitFeedback.reset(*activeTank);
+	if (boss) boss->reset();
+	bossSpawned = false;
+	victoryDelay = 0.f;
+}
+
+// 플레이어 피해 처리 (적·보스 공통). 맞은 직후 잠깐은 무적
+void applyPlayerDamage(int damage, const glm::vec3& hitDirection, const glm::vec3& tankPos) {
+	if (damage <= 0 || hitFeedback.isInvulnerable()) return;
+	tankHp = glm::max(0, tankHp - damage);
+	hitFeedback.trigger(hitDirection);
+	gameUI.onPlayerDamaged(damage, tankPos);
+	if (tankHp <= 0) gameState = GameState::Defeat;
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -82,6 +99,10 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 			(gameState == GameState::Victory || gameState == GameState::Defeat)) {
 			resetGame();
 			gameState = GameState::Playing;
+		}
+		// [디버그] 전투 중 B: 웨이브를 건너뛰고 바로 보스전 (발표 시연용)
+		else if (key == GLFW_KEY_B && gameState == GameState::Playing && !bossSpawned) {
+			enemyManager.debugSkipToBoss();
 		}
 		else if (key == GLFW_KEY_F3) {
 			showCollisionDebug = !showCollisionDebug;
@@ -164,16 +185,34 @@ void update(float deltaTime) {
     if (int clearedWave = enemyManager.takeClearedWave(&waveBonus)) {
         gameUI.onWaveCleared(clearedWave, waveBonus);
     }
-    // 맞은 직후 잠깐은 무적 (여러 마리에게 동시에 맞아 순삭되는 것 방지)
-    if (damage > 0 && !hitFeedback.isInvulnerable()) {
-        tankHp = glm::max(0, tankHp - damage);
-        hitFeedback.trigger(collisionSystem->getLastHitDirection());
-        gameUI.onPlayerDamaged(damage, glm::vec3(tank.transform[3]));
-        if (tankHp <= 0) gameState = GameState::Defeat;
+    glm::vec3 tankPos(tank.transform[3]);
+    float tankRadius = tank.getCollider().radius;
+
+    // 5웨이브 클리어 → 보스가 상단 출입구로 진입
+    if (enemyManager.allWavesCleared && !bossSpawned) {
+        float gateZ = Map::totalDepth * 0.5f + 1.5f;
+        boss->spawn(glm::vec3(0.f, 0.f, -gateZ), glm::vec3(0.f, 0.f, -(Map::totalDepth * 0.5f - 3.5f)));
+        bossSpawned = true;
+        gameUI.onBossAppear();
     }
-    // 임시 승리 조건: 5웨이브 클리어 (보스 추가 시 "보스 처치"로 변경)
-    if (enemyManager.allWavesCleared && gameState == GameState::Playing) {
-        gameState = GameState::Victory;
+    boss->update(deltaTime, tankPos, tankRadius, *map);
+    for (const Boss::ExplosionEvent& e : boss->takeExplosions()) {
+        explosionManager->spawn(e.position, 0.3f + 0.2f * e.size, e.size * 1.3f);
+        if (e.size >= 0.45f) {
+            explosionLight.position = e.position + glm::vec3(0.f, 0.3f, 0.f);
+            explosionTime = explosionDuration;
+        }
+    }
+
+    // 적은 내려찍는 순간, 보스는 포탄이 맞은 순간에 피해
+    applyPlayerDamage(damage, collisionSystem->getLastHitDirection(), tankPos);
+    glm::vec3 shellDirection(0.f);
+    applyPlayerDamage(boss->takePlayerHits(&shellDirection), shellDirection, tankPos);
+
+    // 승리: 보스 처치 (연쇄 폭발이 끝난 뒤 잠깐 기다렸다가 결과 화면)
+    if (boss->isDefeated() && gameState == GameState::Playing) {
+        victoryDelay += deltaTime;
+        if (victoryDelay >= 1.2f) gameState = GameState::Victory;
     }
     std::string title = enemyManager.statusText() + " | HP " + std::to_string(tankHp);
     if (title != lastTitle) {
@@ -253,6 +292,7 @@ int main() {
 	}
 
 	LowPolyTank* tank = new LowPolyTank(pg);
+	boss = new Boss(pg); // 보스는 등장 전까지 그려지지 않음
 	tank->syncTopLightPosition();
 	models.push_back(tank);
 	lightManger.add(tank->getTopLight());
@@ -264,6 +304,8 @@ int main() {
 	bulletMesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
 	bulletMesh->color = { 1.f, 0.8f, 0.2f };
 	bulletMesh->collider = Collider::circle(0.06f);
+	bossShellMesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
+	bossShellMesh->color = { 1.f, 0.3f, 0.1f };
 	lightManger.add(muzzleFlash);
 	lightManger.add(explosionLight);
 
@@ -273,6 +315,7 @@ int main() {
 	enemyManager.init(30, Map::totalWidth, Map::totalDepth);
 	CollisionSystem collision(*map, *tank, enemyManager, bullets, *bulletMesh);
 	collisionSystem = &collision;
+	collision.setBoss(boss);
 	activeTank = tank;
 	activeBullets = &bullets;
 	resetGame();
@@ -310,6 +353,7 @@ int main() {
 
 		UpdateBuffer();
 		drawScene();
+		boss->drawShells(*bossShellMesh);
 
 		// UI는 3D 장면 위에 마지막으로 그린다
 		HudInfo hud;
@@ -323,6 +367,10 @@ int main() {
 		hud.nextWave = enemyManager.currentWave + 2;
 		hud.breakTimeLeft = enemyManager.breakTimer;
 		hud.weapon = static_cast<int>(tank->getWeapon());
+		hud.bossActive = boss->isAlive() || boss->getState() == Boss::State::Dying;
+		hud.bossHp = boss->getHp();
+		hud.bossMaxHp = boss->maxHp;
+		hud.bossEnraged = boss->isEnraged();
 		{
 			int fbW = 1, fbH = 1;
 			glfwGetFramebufferSize(window, &fbW, &fbH);
@@ -342,6 +390,9 @@ int main() {
 	lightManger.remove(explosionLight);
 	collisionSystem->releaseDebug();
 	delete bulletMesh;
+	delete bossShellMesh;
+	delete boss;
+	boss = nullptr;
 	delete explosionManager;
 	delete map;
 	delete plane;

@@ -4,6 +4,7 @@
 #include "LowPolyTank.h"
 #include "EnemyManager.h"
 #include "Bullet.h"
+#include "Boss.h"
 #include "global.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -21,6 +22,7 @@ bool CollisionSystem::canTankOccupy(const glm::vec3& position, float radius) con
     for (const glm::vec3& center : map.getBarrierPositions()) {
         if (collidesCircleBox(position, radius, center, shape.halfSize)) return false;
     }
+    if (boss && boss->blocks(position, radius)) return false;
     return true;
 }
 
@@ -114,6 +116,7 @@ void CollisionSystem::resolveBullets() {
     for (Bullet& bullet : bullets) {
         float closest = 2.f, time;
         Enemy* hitEnemy = nullptr;
+        bool hitBoss = false;
         bool hitBoundary = false;
         bool hitBarrier = false;
         glm::vec3 barrierCenter(0.f);
@@ -157,6 +160,15 @@ void CollisionSystem::resolveBullets() {
                 hitBarrier = false;
             }
         }
+        if (boss && boss->isAlive() &&
+            segmentCircle(bullet.previousPosition, bullet.position, boss->getPosition(),
+                bulletShape.radius + boss->getRadius(), time) && time < closest) {
+            closest = time;
+            hitEnemy = nullptr;
+            hitBoundary = false;
+            hitBarrier = false;
+            hitBoss = true;
+        }
         if (closest <= 1.f) {
             bullet.position = glm::mix(bullet.previousPosition, bullet.position, closest);
             if (hitBoundary) {
@@ -175,6 +187,7 @@ void CollisionSystem::resolveBullets() {
             }
             bullet.collided = true;
             if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
+            if (hitBoss && !bullet.explosive) boss->takeDamage(10);
         }
     }
 }
@@ -188,6 +201,12 @@ void CollisionSystem::damageExplosion(const glm::vec3& position, float radius, i
         float reach = radius + shape.radius;
         if (glm::dot(difference, difference) <= reach * reach)
             enemies.damageEnemy(*enemy, damage);
+    }
+    if (boss && boss->isAlive()) {
+        glm::vec3 bossPos = boss->getPosition();
+        glm::vec2 difference(bossPos.x - position.x, bossPos.z - position.z);
+        float reach = radius + boss->getRadius();
+        if (glm::dot(difference, difference) <= reach * reach) boss->takeDamage(damage);
     }
 }
 
@@ -230,6 +249,7 @@ void CollisionSystem::drawDebug() {
         if (enemy->active) addShape(enemy->position, enemy->getJoint("torso")->mesh->collider);
     }
     for (const Bullet& bullet : bullets) addShape(bullet.position, bulletMesh.collider);
+    if (boss && boss->isVisible()) addShape(boss->getPosition(), Collider::circle(boss->getRadius()));
     if (vertices.empty()) return;
 
     if (!debugMesh) {
