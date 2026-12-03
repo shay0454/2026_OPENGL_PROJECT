@@ -118,7 +118,7 @@ void update(float deltaTime) {
     glm::vec3 previousTankPosition(tank.transform[3]);
     tank.update(deltaTime);
     for (Bullet& bullet : bullets) bullet.update(deltaTime);
-    enemyManager.update(deltaTime, glm::vec3(tank.transform[3]));
+    enemyManager.update(deltaTime, glm::vec3(tank.transform[3]), tank.getCollider().radius);
 
     // 이동 후 충돌 검사와 위치 보정을 한 번에 수행한다.
     int damage = collisionSystem->update(previousTankPosition);

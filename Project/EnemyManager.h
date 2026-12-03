@@ -38,7 +38,7 @@ public:
 	int score = 0;
 	int killScore = 10;
 	int contactDamage = 10;
-	float contactInterval = 0.8f; // 같은 적이 연속으로 때리는 간격
+	float contactInterval = 1.0f; // 같은 적이 공격을 시작하는 간격(공격 모션 0.55초 포함)
 
 	// 아직 가져가지 않은 처치 위치 (피웅덩이·폭발 연출용)
 	// takeKilledPositions()로 꺼내 가면 비워진다
@@ -48,7 +48,9 @@ public:
 	void init(int poolSize, float mapSize);
 	void reset();
 
-	void update(float deltaTime, const glm::vec3& playerPos);
+	// 적은 플레이어 앞에서 멈추고, 사거리 안이면 팔을 들어 내려찍는 공격을 시작한다.
+	// 피해는 내려찍는 순간(hitReady)에 CollisionSystem이 판정한다.
+	void update(float deltaTime, const glm::vec3& playerPos, float playerRadius = 0.55f);
 
 	void damageEnemy(Enemy& enemy, int damage);
 

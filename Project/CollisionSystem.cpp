@@ -261,20 +261,29 @@ void CollisionSystem::releaseDebug() {
 }
 
 int CollisionSystem::playerContact() {
+    // 적이 팔을 내려찍는 순간(hitReady)에만 판정한다. 그 순간 사거리 밖이면 빗나감
     int damage = 0;
+    glm::vec3 pushSum(0.f);
     const Collider& player = tank.getCollider();
     if (player.type != ColliderType::Circle) return 0;
     glm::vec3 playerPos(tank.transform[3]);
     for (Enemy* enemy : enemies.pool) {
-        if (!enemy->active || enemy->contactCooldown > 0.f) continue;
+        if (!enemy->active || !enemy->hitReady) continue;
+        enemy->hitReady = false; // 이번 공격의 타격 판정은 한 번만
         const Collider& shape = enemy->getJoint("torso")->mesh->collider;
         if (shape.type != ColliderType::Circle) continue;
         glm::vec2 diff(playerPos.x - enemy->position.x, playerPos.z - enemy->position.z);
-        float reach = player.radius + shape.radius * 1.6f;
+        float reach = player.radius + shape.radius * 2.2f;
         if (glm::dot(diff, diff) <= reach * reach) {
             damage += enemies.contactDamage;
-            enemy->contactCooldown = enemies.contactInterval;
+            if (glm::dot(diff, diff) > 1e-6f) {
+                glm::vec2 away = glm::normalize(diff);
+                pushSum += glm::vec3(away.x, 0.f, away.y);
+            }
         }
+    }
+    if (damage > 0) {
+        lastHitDirection = glm::dot(pushSum, pushSum) > 1e-6f ? glm::normalize(pushSum) : glm::vec3(0.f);
     }
     return damage;
 }

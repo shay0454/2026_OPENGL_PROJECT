@@ -78,7 +78,7 @@ std::vector<glm::vec3> EnemyManager::takeKilledPositions() {
 	return result;
 }
 
-void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
+void EnemyManager::update(float deltaTime, const glm::vec3& playerPos, float playerRadius) {
 	// 1) 웨이브 진행
 	if (!waveRunning && !allWavesCleared) {
 		breakTimer -= deltaTime;
@@ -114,10 +114,27 @@ void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
 		}
 	}
 
-	// 2) 추격 + 이동
+	// 2) 추격 → 사거리 안이면 공격 시작
 	for (Enemy* enemy : pool) {
 		if (!enemy->active) continue;
-		enemy->chase(playerPos, enemy->radius * 1.5f);
+
+		// 플레이어 몸체에 파고들지 않고 바로 앞에서 멈춤
+		float stopDistance = playerRadius + enemy->radius * 0.9f;
+		float attackReach = playerRadius + enemy->radius * 1.6f;
+
+		if (enemy->isAttacking()) {
+			enemy->faceTowards(playerPos);
+		}
+		else {
+			enemy->chase(playerPos, stopDistance);
+			if (enemy->contactCooldown <= 0.f &&
+				distanceXZSq(enemy->position, playerPos) <= attackReach * attackReach) {
+				enemy->faceTowards(playerPos);
+				enemy->startAttack();
+				enemy->contactCooldown = contactInterval;
+			}
+		}
+
 		enemy->update(deltaTime);
 	}
 }
