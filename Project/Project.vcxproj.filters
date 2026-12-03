@@ -119,6 +119,9 @@
     <ClInclude Include="BloodPool.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="Explosion.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="Enemy.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>

@@ -1,4 +1,4 @@
-﻿#include "CollisionSystem.h"
+#include "CollisionSystem.h"
 #include "Collision.h"
 #include "Map.h"
 #include "LowPolyTank.h"
@@ -132,8 +132,20 @@ void CollisionSystem::resolveBullets() {
         if (closest <= 1.f) {
             bullet.position = glm::mix(bullet.previousPosition, bullet.position, closest);
             bullet.collided = true;
-            if (hitEnemy) enemies.damageEnemy(*hitEnemy, bullet.explosive ? 30 : 10);
+            if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
         }
+    }
+}
+
+void CollisionSystem::damageExplosion(const glm::vec3& position, float radius, int damage) {
+    for (Enemy* enemy : enemies.pool) {
+        if (!enemy->active) continue;
+        const Collider& shape = enemy->getJoint("torso")->mesh->collider;
+        if (shape.type != ColliderType::Circle) continue;
+        glm::vec2 difference(enemy->position.x - position.x, enemy->position.z - position.z);
+        float reach = radius + shape.radius;
+        if (glm::dot(difference, difference) <= reach * reach)
+            enemies.damageEnemy(*enemy, damage);
     }
 }
 

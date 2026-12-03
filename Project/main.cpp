@@ -13,6 +13,7 @@
 #include"EnemyManager.h"
 #include"BloodPool.h"
 #include"CollisionSystem.h"
+#include"Explosion.h"
 
 EnemyManager enemyManager;
 BloodPoolManager bloodPools;
@@ -35,12 +36,14 @@ Map* map = nullptr;
 Mesh* bulletMesh = nullptr;
 std::vector<Bullet> bullets;
 CollisionSystem* collisionSystem = nullptr;
+ExplosionManager* explosionManager = nullptr;
 FireState fire;
 Light tankSpotLight({ 0.f, 0.f, 0.f }, { 1.f, 0.9f, 0.76f }, 2.f);
 Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
 Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);
 float explosionTime = 0.f;
 const float explosionDuration = 0.35f;
+const float explosionRadius = 1.5f;
 
 void resetGame() {
 	enemyManager.reset();
@@ -51,6 +54,7 @@ void resetGame() {
 		activeTank->moveDirection = glm::vec3(0.f);
 	}
 	if (activeBullets) activeBullets->clear();
+	if (explosionManager) explosionManager->reset();
 }
 
 void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -114,10 +118,13 @@ void update(float deltaTime) {
 
     // 이동 후 충돌 검사와 위치 보정을 한 번에 수행한다.
     int damage = collisionSystem->update(previousTankPosition);
+    explosionManager->update(deltaTime);
     explosionTime = glm::max(0.f, explosionTime - deltaTime);
     for (size_t i = 0; i < bullets.size();) {
         if (bullets[i].collided || bullets[i].isExpired()) {
-            if (bullets[i].explosive) {
+            if (bullets[i].explosive && bullets[i].collided) {
+                collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 30);
+                explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
                 explosionLight.position = bullets[i].position;
                 explosionLight.position.x = glm::clamp(explosionLight.position.x, -Map::totalWidth * 0.5f, Map::totalWidth * 0.5f);
                 explosionLight.position.z = glm::clamp(explosionLight.position.z, -Map::totalDepth * 0.5f, Map::totalDepth * 0.5f);
@@ -157,8 +164,7 @@ void update(float deltaTime) {
 		glm::vec3 muzzlePosition = tank.getMuzzlePosition();
 		float elapsed = automatic ? -fire.cooldown : 0.f;
 		bool cannon = tank.getWeapon() == LowPolyTank::Weapon::Cannon;
-		// 임시로 포탄은 0.1초 후 폭발한다.
-		float lifetime = cannon ? 0.1f : fire.bulletLifetime;
+		float lifetime = fire.bulletLifetime;
 		glm::vec3 bulletPosition = muzzlePosition + turretDirection * fire.bulletSpeed * glm::min(elapsed, lifetime);
 		bullets.emplace_back(bulletPosition, turretDirection, fire.bulletSpeed, lifetime - elapsed, cannon);
 		bullets.back().previousPosition = muzzlePosition;
@@ -194,6 +200,16 @@ int main() {
 
 	map = new Map(pg);
 	if (!map->isReady()) {
+		delete map;
+		delete plane;
+		meshes.clear();
+		glfwDestroyWindow(window);
+		glfwTerminate();
+		return 1;
+	}
+	explosionManager = new ExplosionManager(pg);
+	if (!explosionManager->isReady()) {
+		delete explosionManager;
 		delete map;
 		delete plane;
 		meshes.clear();
@@ -259,6 +275,7 @@ int main() {
 	lightManger.remove(muzzleFlash);
 	lightManger.remove(explosionLight);
 	delete bulletMesh;
+	delete explosionManager;
 	delete map;
 	delete plane;
 	models.clear();
