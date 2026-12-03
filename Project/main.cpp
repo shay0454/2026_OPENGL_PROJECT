@@ -241,7 +241,7 @@ int main() {
 
 	// 바닥 뒤에 등록하여 반투명 피웅덩이를 바닥 위에 그림
 	bloodPools.init(40);
-	enemyManager.init(30, Map::totalDepth);
+	enemyManager.init(30, Map::totalWidth, Map::totalDepth);
 	CollisionSystem collision(*map, *tank, enemyManager, bullets, *bulletMesh);
 	collisionSystem = &collision;
 	activeTank = tank;
