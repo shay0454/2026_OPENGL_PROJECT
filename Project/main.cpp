@@ -21,6 +21,7 @@ LowPolyTank* activeTank = nullptr;
 std::vector<Bullet>* activeBullets = nullptr;
 int tankHp = 100;
 std::string lastTitle;
+bool showCollisionDebug = false;
 
 struct FireState {
 	float cooldown = 0.f;
@@ -64,6 +65,9 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 		}
 		else if (key == GLFW_KEY_R) {
 			resetGame();
+		}
+		else if (key == GLFW_KEY_F3) {
+			showCollisionDebug = !showCollisionDebug;
 		}
 	}
 }
@@ -125,7 +129,8 @@ void update(float deltaTime) {
             if (bullets[i].explosive && bullets[i].collided) {
                 collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 30);
                 explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
-                explosionLight.position = bullets[i].position;
+                // 배리어에 맞았을 때만 조명을 벽 표면 바깥으로 조금 옮긴다.
+                explosionLight.position = bullets[i].position + bullets[i].barrierNormal * 0.15f;
                 explosionLight.position.x = glm::clamp(explosionLight.position.x, -Map::totalWidth * 0.5f, Map::totalWidth * 0.5f);
                 explosionLight.position.z = glm::clamp(explosionLight.position.z, -Map::totalDepth * 0.5f, Map::totalDepth * 0.5f);
                 explosionTime = explosionDuration;
@@ -274,6 +279,7 @@ int main() {
 	lightManger.remove(tankSpotLight);
 	lightManger.remove(muzzleFlash);
 	lightManger.remove(explosionLight);
+	collisionSystem->releaseDebug();
 	delete bulletMesh;
 	delete explosionManager;
 	delete map;

@@ -4,15 +4,18 @@
 #include "LowPolyTank.h"
 #include "EnemyManager.h"
 #include "Bullet.h"
+#include "global.h"
 #include <cmath>
+#include <glm/gtc/constants.hpp>
 
 CollisionSystem::CollisionSystem(const Map& map, LowPolyTank& tank, EnemyManager& enemies,
     std::vector<Bullet>& bullets, const Mesh& bulletMesh)
     : map(map), tank(tank), enemies(enemies), bullets(bullets), bulletMesh(bulletMesh) {}
 
 bool CollisionSystem::canTankOccupy(const glm::vec3& position, float radius) const {
-    if (std::abs(position.x) + radius > Map::totalWidth * 0.5f ||
-        std::abs(position.z) + radius > Map::totalDepth * 0.5f) return false;
+    for (const MapBoundary& boundary : map.getBoundaries()) {
+        if (collidesCircleBox(position, radius, boundary.position, boundary.collider.halfSize)) return false;
+    }
     const Collider& shape = map.getBarrierCollider();
     if (shape.type != ColliderType::Box) return true;
     for (const glm::vec3& center : map.getBarrierPositions()) {
@@ -111,11 +114,34 @@ void CollisionSystem::resolveBullets() {
     for (Bullet& bullet : bullets) {
         float closest = 2.f, time;
         Enemy* hitEnemy = nullptr;
+        bool hitBoundary = false;
+        bool hitBarrier = false;
+        glm::vec3 barrierCenter(0.f);
+        const float halfWidth = Map::totalWidth * 0.5f;
+        const float halfDepth = Map::totalDepth * 0.5f;
+        // 포신이 이미 맵 밖에 있는 경우에도 경계에서 충돌시킨다.
+        if (std::abs(bullet.previousPosition.x) > halfWidth ||
+            std::abs(bullet.previousPosition.z) > halfDepth) {
+            closest = 0.f;
+            hitBoundary = true;
+        }
+        else {
+            for (const MapBoundary& boundary : map.getBoundaries()) {
+                if (segmentBox(bullet.previousPosition, bullet.position,
+                    boundary.position, boundary.collider.halfSize, time) && time < closest) {
+                    closest = time;
+                    hitBoundary = true;
+                }
+            }
+        }
         if (wall.type == ColliderType::Box) {
             for (const glm::vec3& center : map.getBarrierPositions()) {
                 if (segmentBox(bullet.previousPosition, bullet.position, center, wall.halfSize, time) && time < closest) {
                     closest = time;
                     hitEnemy = nullptr;
+                    hitBoundary = false;
+                    hitBarrier = true;
+                    barrierCenter = center;
                 }
             }
         }
@@ -127,10 +153,26 @@ void CollisionSystem::resolveBullets() {
                 bulletShape.radius + shape.radius, time) && time < closest) {
                 closest = time;
                 hitEnemy = enemy;
+                hitBoundary = false;
+                hitBarrier = false;
             }
         }
         if (closest <= 1.f) {
             bullet.position = glm::mix(bullet.previousPosition, bullet.position, closest);
+            if (hitBoundary) {
+                bullet.position.x = glm::clamp(bullet.position.x, -halfWidth, halfWidth);
+                bullet.position.z = glm::clamp(bullet.position.z, -halfDepth, halfDepth);
+            }
+            if (hitBarrier) {
+                // 충돌 지점에서 가장 가까운 배리어 면의 바깥 방향을 저장한다.
+                glm::vec2 local(bullet.position.x - barrierCenter.x, bullet.position.z - barrierCenter.z);
+                float distanceX = std::abs(std::abs(local.x) - wall.halfSize.x);
+                float distanceZ = std::abs(std::abs(local.y) - wall.halfSize.y);
+                if (distanceX < distanceZ)
+                    bullet.barrierNormal = { local.x < 0.f ? -1.f : 1.f, 0.f, 0.f };
+                else
+                    bullet.barrierNormal = { 0.f, 0.f, local.y < 0.f ? -1.f : 1.f };
+            }
             bullet.collided = true;
             if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
         }
@@ -147,6 +189,75 @@ void CollisionSystem::damageExplosion(const glm::vec3& position, float radius, i
         if (glm::dot(difference, difference) <= reach * reach)
             enemies.damageEnemy(*enemy, damage);
     }
+}
+
+void CollisionSystem::drawDebug() {
+    std::vector<Vertex> vertices;
+    auto addLine = [&](const glm::vec3& start, const glm::vec3& end) {
+        Vertex vertex{};
+        vertex.Normal = { 0.f, 1.f, 0.f };
+        vertex.position = start;
+        vertices.push_back(vertex);
+        vertex.position = end;
+        vertices.push_back(vertex);
+    };
+    auto addShape = [&](const glm::vec3& position, const Collider& collider) {
+        const float y = 0.04f;
+        if (collider.type == ColliderType::Box) {
+            float x = position.x, z = position.z;
+            float halfX = collider.halfSize.x, halfZ = collider.halfSize.y;
+            glm::vec3 corners[] = {
+                { x - halfX, y, z - halfZ }, { x + halfX, y, z - halfZ },
+                { x + halfX, y, z + halfZ }, { x - halfX, y, z + halfZ }
+            };
+            for (int i = 0; i < 4; i++) addLine(corners[i], corners[(i + 1) % 4]);
+        }
+        else if (collider.type == ColliderType::Circle) {
+            const int segments = 32;
+            for (int i = 0; i < segments; i++) {
+                float a = glm::two_pi<float>() * i / segments;
+                float b = glm::two_pi<float>() * (i + 1) / segments;
+                addLine({ position.x + std::cos(a) * collider.radius, y, position.z + std::sin(a) * collider.radius },
+                    { position.x + std::cos(b) * collider.radius, y, position.z + std::sin(b) * collider.radius });
+            }
+        }
+    };
+
+    for (const MapBoundary& boundary : map.getBoundaries()) addShape(boundary.position, boundary.collider);
+    for (const glm::vec3& position : map.getBarrierPositions()) addShape(position, map.getBarrierCollider());
+    addShape(glm::vec3(tank.transform[3]), tank.getCollider());
+    for (Enemy* enemy : enemies.pool) {
+        if (enemy->active) addShape(enemy->position, enemy->getJoint("torso")->mesh->collider);
+    }
+    for (const Bullet& bullet : bullets) addShape(bullet.position, bulletMesh.collider);
+    if (vertices.empty()) return;
+
+    if (!debugMesh) {
+        debugMesh = new Mesh(vertices, {}, {});
+        // 조명이 어두워도 기존 셰이더에서 선을 구분할 수 있게 한다.
+        debugMesh->color = { 0.f, 30.f, 0.f };
+    }
+    else {
+        debugMesh->vertices = vertices;
+        debugMesh->updateBuffer();
+    }
+    glm::mat4 transform(1.f);
+    glUniformMatrix4fv(modelLocation, 1, GL_FALSE, &transform[0][0]);
+    glUniform1i(useTextureLocation, GL_FALSE);
+    glUniform3fv(glGetUniformLocation(shaderProgramID, "faceColor"), 1, &debugMesh->color[0]);
+    glUniform1f(glGetUniformLocation(shaderProgramID, "opacity"), debugMesh->opacity);
+    GLint previousDepthFunc;
+    glGetIntegerv(GL_DEPTH_FUNC, &previousDepthFunc);
+    glDepthFunc(GL_ALWAYS);
+    glBindVertexArray(debugMesh->VAO);
+    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(debugMesh->vertices.size()));
+    glBindVertexArray(0);
+    glDepthFunc(previousDepthFunc);
+}
+
+void CollisionSystem::releaseDebug() {
+    delete debugMesh;
+    debugMesh = nullptr;
 }
 
 int CollisionSystem::playerContact() {

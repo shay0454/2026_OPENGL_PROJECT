@@ -3,11 +3,17 @@
 #include <vector>
 #include "ParsingObj.h"
 
+struct MapBoundary {
+	glm::vec3 position;
+	Collider collider;
+};
+
 // 플레이 공간 바깥에 1칸 두께의 배리어를 배치한다.
 class Map {
 private:
 	Mesh* barrier = nullptr;
 	std::vector<glm::vec3> barrierPositions;
+	std::vector<MapBoundary> boundaries;
 
 public:
 	static const int width = 20;
@@ -21,6 +27,17 @@ public:
 		if (!barrier) return;
 		barrier->color = { 0.42f, 0.40f, 0.36f };
 		barrier->collider = Collider::box({ 0.5f, 0.5f });
+
+		// 맵 바깥에 투명벽을 두어 출입구 끝까지 이동할 수 있게 한다.
+		const float halfWidth = totalWidth * 0.5f;
+		const float halfDepth = totalDepth * 0.5f;
+		const float halfThickness = 0.05f;
+		boundaries = {
+			{ { -halfWidth - halfThickness, 0.f, 0.f }, Collider::box({ halfThickness, halfDepth + 2.f * halfThickness }) },
+			{ { halfWidth + halfThickness, 0.f, 0.f }, Collider::box({ halfThickness, halfDepth + 2.f * halfThickness }) },
+			{ { 0.f, 0.f, -halfDepth - halfThickness }, Collider::box({ halfWidth + 2.f * halfThickness, halfThickness }) },
+			{ { 0.f, 0.f, halfDepth + halfThickness }, Collider::box({ halfWidth + 2.f * halfThickness, halfThickness }) }
+		};
 
 		const float barrierX = totalWidth * 0.5f - 0.5f;
 		const float barrierZ = totalDepth * 0.5f - 0.5f;
@@ -46,6 +63,7 @@ public:
 	bool isReady() const { return barrier != nullptr; }
 	const Collider& getBarrierCollider() const { return barrier->collider; }
 	const std::vector<glm::vec3>& getBarrierPositions() const { return barrierPositions; }
+	const std::vector<MapBoundary>& getBoundaries() const { return boundaries; }
 
 	void drawBarriers() {
 		if (!barrier) return;
