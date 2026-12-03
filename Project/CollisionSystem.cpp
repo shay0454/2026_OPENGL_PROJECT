@@ -11,8 +11,9 @@ CollisionSystem::CollisionSystem(const Map& map, LowPolyTank& tank, EnemyManager
     : map(map), tank(tank), enemies(enemies), bullets(bullets), bulletMesh(bulletMesh) {}
 
 bool CollisionSystem::canTankOccupy(const glm::vec3& position, float radius) const {
-    if (std::abs(position.x) + radius > Map::totalWidth * 0.5f ||
-        std::abs(position.z) + radius > Map::totalDepth * 0.5f) return false;
+    for (const MapBoundary& boundary : map.getBoundaries()) {
+        if (collidesCircleBox(position, radius, boundary.position, boundary.collider.halfSize)) return false;
+    }
     const Collider& shape = map.getBarrierCollider();
     if (shape.type != ColliderType::Box) return true;
     for (const glm::vec3& center : map.getBarrierPositions()) {
@@ -111,11 +112,30 @@ void CollisionSystem::resolveBullets() {
     for (Bullet& bullet : bullets) {
         float closest = 2.f, time;
         Enemy* hitEnemy = nullptr;
+        bool hitBoundary = false;
+        const float halfWidth = Map::totalWidth * 0.5f;
+        const float halfDepth = Map::totalDepth * 0.5f;
+        // 포신이 이미 맵 밖에 있는 경우에도 경계에서 충돌시킨다.
+        if (std::abs(bullet.previousPosition.x) > halfWidth ||
+            std::abs(bullet.previousPosition.z) > halfDepth) {
+            closest = 0.f;
+            hitBoundary = true;
+        }
+        else {
+            for (const MapBoundary& boundary : map.getBoundaries()) {
+                if (segmentBox(bullet.previousPosition, bullet.position,
+                    boundary.position, boundary.collider.halfSize, time) && time < closest) {
+                    closest = time;
+                    hitBoundary = true;
+                }
+            }
+        }
         if (wall.type == ColliderType::Box) {
             for (const glm::vec3& center : map.getBarrierPositions()) {
                 if (segmentBox(bullet.previousPosition, bullet.position, center, wall.halfSize, time) && time < closest) {
                     closest = time;
                     hitEnemy = nullptr;
+                    hitBoundary = false;
                 }
             }
         }
@@ -127,10 +147,15 @@ void CollisionSystem::resolveBullets() {
                 bulletShape.radius + shape.radius, time) && time < closest) {
                 closest = time;
                 hitEnemy = enemy;
+                hitBoundary = false;
             }
         }
         if (closest <= 1.f) {
             bullet.position = glm::mix(bullet.previousPosition, bullet.position, closest);
+            if (hitBoundary) {
+                bullet.position.x = glm::clamp(bullet.position.x, -halfWidth, halfWidth);
+                bullet.position.z = glm::clamp(bullet.position.z, -halfDepth, halfDepth);
+            }
             bullet.collided = true;
             if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
         }
