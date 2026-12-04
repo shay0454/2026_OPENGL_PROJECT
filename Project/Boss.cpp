@@ -115,6 +115,7 @@ void Boss::spawn(const glm::vec3& gatePos, const glm::vec3& target) {
 	fireCooldown = 2.f; // 등장 직후 바로 쏘지 않게
 	chargeTimer = -1.f;
 	strafeTimer = 0.f;
+	moveState = MoveState::Strafe;
 	hitFlash = 0.f;
 	dyingTime = 0.f;
 	shells.clear();
@@ -172,8 +173,9 @@ void Boss::update(float deltaTime, const glm::vec3& playerPos, float playerRadiu
 		moveBody(deltaTime, playerPos, playerRadius, map);
 	}
 
-	// 발사 예고 중에는 포탑을 멈춰서 "이 방향으로 쏜다"를 보여준다
+	// 발사 예고 중에도 차체 회전과 관계없이 조준 방향을 유지한다.
 	if (chargeTimer >= 0.f) {
+		tank->aimAt(getPosition() + aimDirection * 5.f);
 		chargeTimer -= deltaTime;
 		if (chargeTimer < 0.f) fire();
 	}
@@ -210,13 +212,24 @@ void Boss::moveBody(float deltaTime, const glm::vec3& playerPos, float playerRad
 	glm::vec3 toPlayer = flatNormalize(playerPos - pos);
 	float dist = distanceXZ(playerPos, pos);
 
-	// 너무 멀면 접근, 너무 가까우면 후퇴, 적당하면 옆으로 돌기
+	// 상태마다 전환 거리를 다르게 해 경계에서 반복 전환을 방지한다.
+	if (dist >= preferredMax + distanceMargin) {
+		moveState = MoveState::Approach;
+	}
+	else if (dist <= preferredMin - distanceMargin) {
+		moveState = MoveState::Retreat;
+	}
+	else if ((moveState == MoveState::Approach && dist <= preferredMax - distanceMargin) ||
+		(moveState == MoveState::Retreat && dist >= preferredMin + distanceMargin)) {
+		moveState = MoveState::Strafe;
+	}
+
 	glm::vec3 dir(0.f);
 	float speed = moveSpeed;
-	if (dist > preferredMax) {
+	if (moveState == MoveState::Approach) {
 		dir = toPlayer;
 	}
-	else if (dist < preferredMin) {
+	else if (moveState == MoveState::Retreat) {
 		dir = -toPlayer;
 	}
 	else {
