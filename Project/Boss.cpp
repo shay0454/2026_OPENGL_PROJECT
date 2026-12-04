@@ -121,9 +121,9 @@ void Boss::spawn(const glm::vec3& gatePos, const glm::vec3& target) {
 	pendingDamage = 0;
 	pendingExplosions.clear();
 
+	tank->reset();
 	tank->transform = glm::translate(glm::mat4(1.f), glm::vec3(gatePos.x, 0.f, gatePos.z))
 		* glm::scale(glm::mat4(1.f), glm::vec3(bodyScale));
-	tank->moveDirection = glm::vec3(0.f);
 	aimDirection = flatNormalize(target - gatePos);
 	tank->aimAt(getPosition() + aimDirection * 5.f);
 

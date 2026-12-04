@@ -148,6 +148,12 @@ public:
         transform[3] += glm::vec4(offset, 0.f);
     }
 
+    void reset() {
+        transform = glm::mat4(1.f);
+        bodyYaw = 0.f;
+        moveDirection = glm::vec3(0.f);
+    }
+
     // 월드 공간의 목표 위치를 향하도록 포탑 회전
     void aimAt(const glm::vec3& worldTarget) {
         const glm::mat4 modelPose = transform * glm::translate(glm::mat4(1.f), -origin);
