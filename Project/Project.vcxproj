@@ -136,7 +136,12 @@ glfw3.lib
   <ItemGroup>
     <ClCompile Include="CreateCodes.cpp" />
     <ClCompile Include="BloodPool.cpp" />
+    <ClCompile Include="Boss.cpp" />
     <ClCompile Include="Enemy.cpp" />
+    <ClCompile Include="ExplosionEffect.cpp" />
+    <ClCompile Include="GameUI.cpp" />
+    <ClCompile Include="PlayerHitFeedback.cpp" />
+    <ClCompile Include="UIRenderer.cpp" />
     <ClCompile Include="EnemyManager.cpp" />
     <ClCompile Include="global.cpp" />
     <ClCompile Include="LightManager.cpp" />
@@ -168,7 +173,12 @@ glfw3.lib
     <ClInclude Include="Collision.h" />
     <ClInclude Include="CreateCodes.h" />
     <ClInclude Include="BloodPool.h" />
+    <ClInclude Include="Boss.h" />
     <ClInclude Include="Enemy.h" />
+    <ClInclude Include="ExplosionEffect.h" />
+    <ClInclude Include="GameUI.h" />
+    <ClInclude Include="PlayerHitFeedback.h" />
+    <ClInclude Include="UIRenderer.h" />
     <ClInclude Include="EnemyManager.h" />
     <ClInclude Include="global.h" />
     <ClInclude Include="Light.h" />
