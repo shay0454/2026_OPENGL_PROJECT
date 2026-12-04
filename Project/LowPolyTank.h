@@ -44,6 +44,7 @@ public:
           turret(loadMesh(loader, "assets/models/tank/tank_turret.obj", {0.52f, 0.58f, 0.25f})),
           hatch(loadMesh(loader, "assets/models/tank/tank_hatch.obj", {0.37f, 0.44f, 0.17f})),
           topLamp(loadMesh(loader, "assets/models/primitives/tetrahedron.obj", {1.f, 0.9f, 0.76f})) {
+		hull->collider = Collider::circle(0.55f);
         turret->parentMesh = hull.get();
         hatch->parentMesh = turret.get();
 
@@ -90,6 +91,7 @@ public:
     }
 
     float getMoveSpeed() const { return moveSpeed; }
+	const Collider& getCollider() const { return hull->collider; }
 
     void setMoveSpeed(float speed) {
         moveSpeed = glm::max(0.f, speed);

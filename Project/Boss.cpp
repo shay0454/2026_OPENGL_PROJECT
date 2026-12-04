@@ -1,4 +1,5 @@
 ﻿#include "Boss.h"
+#include "Collision.h"
 #include "global.h"
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,36 @@ namespace {
 		float cross = from.z * to.x - from.x * to.z;
 		float dot = from.x * to.x + from.z * to.z;
 		return glm::degrees(std::atan2(cross, dot));
+	}
+
+	// 맵 경계(투명벽)·배리어와 겹치지 않는 위치인지
+	bool canStandOnMap(const Map& map, const glm::vec3& position, float radius) {
+		for (const MapBoundary& boundary : map.getBoundaries()) {
+			if (collidesCircleBox(position, radius, boundary.position, boundary.collider.halfSize)) return false;
+		}
+		const Collider& wall = map.getBarrierCollider();
+		if (wall.type != ColliderType::Box) return true;
+		for (const glm::vec3& center : map.getBarrierPositions()) {
+			if (collidesCircleBox(position, radius, center, wall.halfSize)) return false;
+		}
+		return true;
+	}
+
+	// 포탄 이동 구간(start → end)이 경계·배리어에 처음 닿는 지점
+	bool shellHitsWall(const Map& map, const glm::vec3& start, const glm::vec3& end, glm::vec3& hitPosition) {
+		float closest = 2.f, time;
+		for (const MapBoundary& boundary : map.getBoundaries()) {
+			if (segmentBox(start, end, boundary.position, boundary.collider.halfSize, time) && time < closest) closest = time;
+		}
+		const Collider& wall = map.getBarrierCollider();
+		if (wall.type == ColliderType::Box) {
+			for (const glm::vec3& center : map.getBarrierPositions()) {
+				if (segmentBox(start, end, center, wall.halfSize, time) && time < closest) closest = time;
+			}
+		}
+		if (closest > 1.f) return false;
+		hitPosition = glm::mix(start, end, closest);
+		return true;
 	}
 }
 
@@ -82,6 +113,7 @@ void Boss::spawn(const glm::vec3& gatePos, const glm::vec3& target) {
 	hp = maxHp;
 	entryTarget = target;
 	fireCooldown = 2.f; // 등장 직후 바로 쏘지 않게
+	chargeTimer = -1.f;
 	strafeTimer = 0.f;
 	hitFlash = 0.f;
 	dyingTime = 0.f;
@@ -140,14 +172,35 @@ void Boss::update(float deltaTime, const glm::vec3& playerPos, float playerRadiu
 		moveBody(deltaTime, playerPos, playerRadius, map);
 	}
 
-	rotateTurret(deltaTime, playerPos);
-	if (state == State::Fighting) tryFire(playerPos);
+	// 발사 예고 중에는 포탑을 멈춰서 "이 방향으로 쏜다"를 보여준다
+	if (chargeTimer >= 0.f) {
+		chargeTimer -= deltaTime;
+		if (chargeTimer < 0.f) fire();
+	}
+	else {
+		rotateTurret(deltaTime, playerPos);
+		if (state == State::Fighting) tryFire(playerPos);
+	}
 	updateShells(deltaTime, playerPos, playerRadius, map);
 
-	// 경고등: 분노 시 빠르게 깜빡임
+	// 경고등: 평소엔 붉게 맥동(분노 시 빠르게), 발사 예고 중엔 밝은 주황으로 번쩍임
 	Light& light = tank->getTopLight();
-	float speed = isEnraged() ? 9.f : 3.f;
-	light.intensity = 2.f + 1.5f * (0.5f + 0.5f * std::sin(lightPulse * speed));
+	fireFlash = glm::max(0.f, fireFlash - deltaTime);
+	if (fireFlash > 0.f) {
+		light.color = glm::vec3(1.f, 0.75f, 0.3f);
+		light.intensity = 10.f;
+	}
+	else if (chargeTimer >= 0.f) {
+		float k = 1.f - chargeTimer / telegraphTime; // 0 → 1
+		bool on = std::fmod(k * telegraphTime, 0.1f) < 0.06f;
+		light.color = glm::vec3(1.f, 0.6f, 0.15f);
+		light.intensity = on ? 6.f + 6.f * k : 1.5f;
+	}
+	else {
+		float speed = isEnraged() ? 9.f : 3.f;
+		light.color = glm::vec3(1.f, 0.15f, 0.1f);
+		light.intensity = 2.f + 1.5f * (0.5f + 0.5f * std::sin(lightPulse * speed));
+	}
 
 	applyColors();
 }
@@ -189,7 +242,7 @@ void Boss::moveBody(float deltaTime, const glm::vec3& playerPos, float playerRad
 	glm::vec3 after = getPosition();
 	float minPlayerDist = radius + playerRadius;
 	auto canStand = [&](const glm::vec3& p) {
-		return map.canOccupy(p, radius) && distanceXZ(p, playerPos) >= minPlayerDist;
+		return canStandOnMap(map, p, radius) && distanceXZ(p, playerPos) >= minPlayerDist;
 	};
 
 	glm::vec3 resolved = pos;
@@ -228,6 +281,14 @@ void Boss::tryFire(const glm::vec3& playerPos) {
 	glm::vec3 target = flatNormalize(playerPos - pos);
 	if (std::abs(signedAngle(aimDirection, target)) > aimTolerance) return;
 
+	// 바로 쏘지 않고 예고 시작 (조준 방향은 이 순간 고정)
+	chargeTimer = telegraphTime;
+}
+
+void Boss::fire() {
+	chargeTimer = -1.f;
+	if (state != State::Fighting) return;
+
 	glm::vec3 muzzle = tank->getMuzzlePosition();
 	float lifetime = fireRange / shellSpeed + 0.5f;
 
@@ -242,8 +303,8 @@ void Boss::tryFire(const glm::vec3& playerPos) {
 		fireCooldown = fireInterval;
 	}
 
-	// 발사 반동 섬광
-	pendingExplosions.push_back({ muzzle, 0.25f });
+	// 발사 순간 경고등을 강하게 번쩍임
+	fireFlash = 0.12f;
 }
 
 void Boss::updateShells(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map) {
@@ -257,7 +318,7 @@ void Boss::updateShells(float deltaTime, const glm::vec3& playerPos, float playe
 
 		bool remove = false;
 		glm::vec3 hitPosition;
-		if (map.hitBarrier(previous, shell.position, hitPosition)) {
+		if (shellHitsWall(map, previous, shell.position, hitPosition)) {
 			pendingExplosions.push_back({ hitPosition, 0.45f });
 			remove = true;
 		}
@@ -290,6 +351,7 @@ void Boss::updateDying(float deltaTime) {
 	}
 
 	Light& light = tank->getTopLight();
+	light.color = glm::vec3(1.f, 0.15f, 0.1f);
 	light.intensity = 3.f * (1.f - dyingTime / dyingDuration);
 
 	if (dyingTime >= dyingDuration) {
@@ -300,9 +362,8 @@ void Boss::updateDying(float deltaTime) {
 	}
 }
 
-bool Boss::hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damage) {
+bool Boss::takeDamage(int damage) {
 	if (!isAlive()) return false;
-	if (distanceXZ(bulletPos, getPosition()) > radius + bulletRadius) return false;
 
 	hp -= damage;
 	hitFlash = 0.08f;
@@ -311,6 +372,7 @@ bool Boss::hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damag
 		hp = 0;
 		state = State::Dying;
 		dyingTime = 0.f;
+		chargeTimer = -1.f;
 		nextDyingBlast = 0.f;
 		shells.clear();
 	}

@@ -14,10 +14,10 @@
 //
 // [main 연결]
 //   boss.update(dt, 플레이어위치, 플레이어반지름, map)
-//   플레이어 총알마다: if (boss.hitByBullet(총알위치, 반지름, 피해)) 총알 소멸
+//   플레이어 총알·대포 폭발 피해: CollisionSystem::setBoss(&boss)로 등록하면 CollisionSystem이 처리
 //   플레이어 피해:   int dmg = boss.takePlayerHits(&맞은방향);
-//   폭발 연출:       for (auto& e : boss.takeExplosions()) explosions.spawn(e.position, e.size);
-//   플레이어 이동 충돌: boss.blocks(위치, 반지름)이면 그 위치로 못 감
+//   폭발 연출:       for (auto& e : boss.takeExplosions()) explosionManager->spawn(...);
+//   플레이어 이동 충돌: CollisionSystem이 boss.blocks(위치, 반지름)로 막는다
 class Boss {
 public:
 	enum class State { Inactive, Entering, Fighting, Dying, Dead };
@@ -33,16 +33,17 @@ public:
 	float radius = 0.95f;        // 충돌 반지름(XZ)
 	float moveSpeed = 1.1f;
 	float enterSpeed = 1.6f;
-	float preferredMin = 3.5f;   // 이보다 가까우면 물러남
+	float preferredMin = 4.0f;   // 이보다 가까우면 물러남
 	float preferredMax = 6.5f;   // 이보다 멀면 다가옴
 	float turnRate = 55.f;       // 포탑 회전 속도(도/초)
 	float enragedTurnRate = 90.f;
 	float fireRange = 10.f;
 	float aimTolerance = 7.f;    // 조준 오차가 이 각도 안이면 발사
-	float fireInterval = 1.7f;
-	float enragedFireInterval = 1.0f;
-	float spreadAngle = 14.f;    // 분노 시 부채꼴 각도
-	float shellSpeed = 8.f;
+	float fireInterval = 1.5f;
+	float enragedFireInterval = 0.85f;
+	float spreadAngle = 20.f;    // 분노 시 부채꼴 각도 (가까우면 겨우 빠져나갈 틈)
+	float shellSpeed = 6.f;
+	float telegraphTime = 0.35f; // 발사 예고: 포탑이 멈추고 경고등이 번쩍인 뒤 그 방향으로 발사
 	float shellRadius = 0.14f;
 	int shellDamage = 15;
 	float dyingDuration = 1.8f;
@@ -58,7 +59,8 @@ public:
 
 	void update(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map);
 
-	bool hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damage);
+	// 피해 처리 (총알·폭발 판정은 CollisionSystem). 살아있을 때만 피해를 받고 true
+	bool takeDamage(int damage);
 	bool blocks(const glm::vec3& pos, float r) const;
 	int takePlayerHits(glm::vec3* hitDirection = nullptr);
 	std::vector<ExplosionEvent> takeExplosions();
@@ -72,6 +74,7 @@ public:
 	bool isEnraged() const { return isAlive() && hp * 2 <= maxHp; }
 	int getHp() const { return hp; }
 	glm::vec3 getPosition() const { return glm::vec3(tank->transform[3]); }
+	float getRadius() const { return radius; }
 
 private:
 	LowPolyTank* tank = nullptr;
@@ -81,6 +84,8 @@ private:
 	glm::vec3 entryTarget{ 0.f };
 	glm::vec3 aimDirection{ 0.f, 0.f, 1.f };
 	float fireCooldown = 0.f;
+	float chargeTimer = -1.f;    // 0 이상이면 발사 예고 중 (조준 고정)
+	float fireFlash = 0.f;       // 발사 직후 경고등 번쩍임
 	float strafeTimer = 0.f;
 	float strafeSign = 1.f;
 	float hitFlash = 0.f;
@@ -101,6 +106,7 @@ private:
 	void moveBody(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map);
 	void rotateTurret(float deltaTime, const glm::vec3& playerPos);
 	void tryFire(const glm::vec3& playerPos);
+	void fire();
 	void updateShells(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map);
 	void updateDying(float deltaTime);
 	void applyColors();

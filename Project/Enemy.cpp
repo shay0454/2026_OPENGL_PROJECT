@@ -52,23 +52,23 @@ void Enemy::faceTowards(const glm::vec3& target) {
 	}
 }
 
-void Enemy::setJointAngle(const char* name, float degrees) {
+void Enemy::setJointPose(const char* name, float degrees, const glm::vec3& offset) {
 	Node* node = getJoint(name);
 	node->rotation.x = degrees;
 	node->mesh->transform =
-		glm::translate(glm::mat4(1.f), node->position)
+		glm::translate(glm::mat4(1.f), node->position + offset)
 		* glm::rotate(glm::mat4(1.f), glm::radians(degrees), glm::vec3(1.f, 0.f, 0.f));
 }
 
 void Enemy::resetUpperBodyPose() {
 	// 몸통은 Robot::update가 건드리지 않으므로 직접 원위치
-	setJointAngle("torso", 0.f);
+	setJointPose("torso", 0.f);
 }
 
-void Enemy::applyAttackPose(float& lunge) {
+void Enemy::applyAttackPose() {
 	// 로봇은 +z를 바라본다. x축 기준 음수 각도 = 팔이 앞으로 올라감
 	float t = attackTime;
-	float arm, lean;
+	float arm, lean, lunge;
 
 	auto easeOut = [](float k) { return 1.f - (1.f - k) * (1.f - k); };
 	auto smooth = [](float k) { return k * k * (3.f - 2.f * k); };
@@ -95,12 +95,13 @@ void Enemy::applyAttackPose(float& lunge) {
 		lunge = glm::mix(0.9f, 0.f, k);
 	}
 
-	setJointAngle("torso", lean);
-	setJointAngle("leftShoulder", arm);
-	setJointAngle("rightShoulder", arm);
+	// 몸통을 앞으로 내밀며 기울인다 (충돌 위치는 그대로 두고 모습만 움직임)
+	setJointPose("torso", lean, glm::vec3(0.f, 0.f, lunge));
+	setJointPose("leftShoulder", arm);
+	setJointPose("rightShoulder", arm);
 	// 다리는 몸통의 자식이라 같이 기울어지므로, 반대로 돌려 바닥에 수직으로 세운다
-	setJointAngle("leftHip", -lean);
-	setJointAngle("rightHip", -lean);
+	setJointPose("leftHip", -lean);
+	setJointPose("rightHip", -lean);
 }
 
 bool Enemy::takeDamage(int damage) {
@@ -155,17 +156,15 @@ void Enemy::update(float deltaTime) {
 	}
 
 	// 이동 + 걷기 애니메이션 (transform = translate * rotate)
+	previousPosition = position;
 	Robot::update(deltaTime);
 
 	// 걷기 자세 위에 공격 자세를 덮어쓴다
-	float lunge = 0.f;
-	if (isAttacking()) applyAttackPose(lunge);
+	if (isAttacking()) applyAttackPose();
 	else resetUpperBodyPose();
 
-	// 앞으로 튀어나가는 움직임 + 원본 Robot이 너무 크므로 축소
-	transform = transform
-		* glm::scale(glm::mat4(1.f), glm::vec3(bodyScale))
-		* glm::translate(glm::mat4(1.f), glm::vec3(0.f, 0.f, lunge));
+	// 원본 Robot이 너무 크므로 축소
+	transform = transform * glm::scale(glm::mat4(1.f), glm::vec3(bodyScale));
 
 	// 피격 깜빡임
 	bool flashing = hitFlashTime > 0.f;
@@ -201,6 +200,7 @@ Enemy* createEnemy() {
 	const glm::vec3 pants(0.18f, 0.18f, 0.24f);
 
 	enemy->getJoint("torso")->mesh->color = shirt;
+	enemy->getJoint("torso")->mesh->collider = Collider::circle(enemy->radius);
 	enemy->getJoint("head")->mesh->color = skin;
 	enemy->getJoint("nose")->mesh->color = skin * 0.9f;
 	enemy->getJoint("leftShoulder")->mesh->color = sleeve;

@@ -1,5 +1,16 @@
 ﻿#pragma once
 #include "OpenGLShaderInit.h"
+#include "Map.h"
+#include "Bullet.h"
+#include "Explosion.h"
+#include "CollisionSystem.h"
+
+extern Map* map;
+extern Mesh* bulletMesh;
+extern std::vector<Bullet> bullets;
+extern ExplosionManager* explosionManager;
+extern CollisionSystem* collisionSystem;
+extern bool showCollisionDebug;
 
 // 위치와 색상을 한 개의 데이터로 저장
 std::string filetobuf(const char* file) {
@@ -74,6 +85,13 @@ void drawScene() {
 	for (Model* m : models) {
 		m->draw();
 	}
+
+	map->drawBarriers();
+	for (Bullet& bullet : bullets) {
+		bullet.draw(*bulletMesh);
+	}
+	explosionManager->draw();
+	if (showCollisionDebug) collisionSystem->drawDebug();
 
 	glBindVertexArray(0);
 }

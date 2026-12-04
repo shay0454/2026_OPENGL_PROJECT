@@ -14,13 +14,14 @@ public:
 
 	float bodyScale = 0.18f;  // Robot 원본 키(약 4.1) → 약 0.74
 	float radius = 0.22f;     // 충돌 반지름(월드 단위, XZ 평면 기준)
+	glm::vec3 previousPosition{ 0.f };
 
 	float contactCooldown = 0.f; // 다음 공격까지 남은 시간
 	float hitFlashTime = 0.f;    // 피격 시 하얗게 깜빡이는 시간
 
 	// ===== 공격 모션 =====
 	// 두 팔을 머리 위로 들었다가(준비) 앞으로 내려찍고(타격) 돌아온다.
-	// 타격 순간(ATTACK_HIT_TIME)에 hitReady가 켜지고, EnemyManager가 피해를 처리한다.
+	// 타격 순간(ATTACK_HIT_TIME)에 hitReady가 켜지고, CollisionSystem이 피해를 처리한다.
 	static constexpr float ATTACK_DURATION = 0.55f;
 	static constexpr float ATTACK_WINDUP_END = 0.30f;
 	static constexpr float ATTACK_STRIKE_END = 0.38f;
@@ -53,10 +54,10 @@ public:
 	void saveBaseColors();
 
 private:
-	// 공격 중 팔·몸통 자세. lunge는 몸이 앞으로 튀어나가는 거리(로봇 원본 단위)
-	void applyAttackPose(float& lunge);
+	// 공격 중 팔·몸통 자세 (몸통을 앞으로 내밀며 기울이고 두 팔을 휘두른다)
+	void applyAttackPose();
 	void resetUpperBodyPose();
-	void setJointAngle(const char* name, float degrees);
+	void setJointPose(const char* name, float degrees, const glm::vec3& offset = glm::vec3(0.f));
 };
 
 // 사람형 적 하나를 만든다(색 변경 포함). models 벡터에도 등록된다.

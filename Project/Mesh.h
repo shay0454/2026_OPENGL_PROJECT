@@ -6,6 +6,7 @@
 #include"Vertex.h"
 #include"Texture.h"
 #include"Light.h"
+#include"Collider.h"
 class Mesh {
 public:
 	std::vector<Vertex> vertices;
@@ -18,6 +19,7 @@ public:
 	glm::vec3 origin{ 0 };
 	glm::vec3 color{ 1.f };
 	float opacity = 1.f;
+	Collider collider;
 
 	void setupMesh();
 	void updateBuffer();
