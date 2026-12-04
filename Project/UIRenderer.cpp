@@ -1,6 +1,8 @@
 ﻿#include "UIRenderer.h"
 #include <cctype>
+#include <iterator>
 #include <map>
+#include <vector>
 
 namespace {
 	const char* UI_VERTEX_SHADER = R"(
@@ -8,18 +10,24 @@ namespace {
 layout(location = 0) in vec2 aPos;
 uniform mat4 uProjection;
 uniform vec4 uRect; // x, y, w, h (pixels)
+uniform vec4 uUVRect;
+out vec2 vUV;
 void main() {
 	vec2 p = uRect.xy + aPos * uRect.zw;
 	gl_Position = uProjection * vec4(p, 0.0, 1.0);
+	vUV = uUVRect.xy + aPos * uUVRect.zw;
 }
 )";
 
 	const char* UI_FRAGMENT_SHADER = R"(
 #version 330 core
 uniform vec4 uColor;
+uniform sampler2D uFontAtlas;
+uniform bool uTextured;
+in vec2 vUV;
 out vec4 FragColor;
 void main() {
-	FragColor = uColor;
+	FragColor = vec4(uColor.rgb, uColor.a * (uTextured ? texture(uFontAtlas, vUV).a : 1.0));
 }
 )";
 
@@ -82,9 +90,16 @@ void main() {
 			{ '!', "00100" "00100" "00100" "00100" "00100" "00000" "00100" },
 			{ '-', "00000" "00000" "00000" "11111" "00000" "00000" "00000" },
 			{ '.', "00000" "00000" "00000" "00000" "00000" "01100" "01100" },
+			{ '+', "00000" "00100" "00100" "11111" "00100" "00100" "00000" },
 		};
 		return table;
 	}
+
+	constexpr int atlasColumns = 16;
+	constexpr int glyphWidth = 5;
+	constexpr int glyphHeight = 7;
+	constexpr int cellWidth = 6;
+	constexpr int cellHeight = 8;
 }
 
 bool UIRenderer::init() {
@@ -110,6 +125,8 @@ bool UIRenderer::init() {
 	projectionLoc = glGetUniformLocation(program, "uProjection");
 	rectLoc = glGetUniformLocation(program, "uRect");
 	colorLoc = glGetUniformLocation(program, "uColor");
+	uvRectLoc = glGetUniformLocation(program, "uUVRect");
+	texturedLoc = glGetUniformLocation(program, "uTextured");
 
 	// 0~1 단위 사각형 (삼각형 2개)
 	const float quad[] = {
@@ -126,6 +143,35 @@ bool UIRenderer::init() {
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
 	glBindVertexArray(0);
 
+	// 기존 5x7 글꼴을 초기화 시 한 번만 RGBA 아틀라스에 굽는다.
+	const int atlasWidth = atlasColumns * cellWidth;
+	const int atlasHeight = ((int)glyphs().size() + atlasColumns - 1) / atlasColumns * cellHeight;
+	std::vector<unsigned char> pixels(atlasWidth * atlasHeight * 4, 0);
+	int index = 0;
+	for (const auto& glyph : glyphs()) {
+		const int baseX = (index % atlasColumns) * cellWidth;
+		const int baseY = (index / atlasColumns) * cellHeight;
+		for (int row = 0; row < glyphHeight; ++row) {
+			for (int col = 0; col < glyphWidth; ++col) {
+				const int offset = ((baseY + row) * atlasWidth + baseX + col) * 4;
+				pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
+				pixels[offset + 3] = glyph.second[row * glyphWidth + col] == '1' ? 255 : 0;
+			}
+		}
+		++index;
+	}
+	glGenTextures(1, &fontAtlas);
+	glBindTexture(GL_TEXTURE_2D, fontAtlas);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glUseProgram(program);
+	glUniform1i(glGetUniformLocation(program, "uFontAtlas"), 0);
+	glUseProgram(0);
+
 	ready = true;
 	return true;
 }
@@ -141,6 +187,7 @@ void UIRenderer::begin(int framebufferWidth, int framebufferHeight) {
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 	glUseProgram(program);
+	glUniform1i(texturedLoc, GL_FALSE);
 	glm::mat4 projection = glm::ortho(0.f, (float)width, (float)height, 0.f, -1.f, 1.f);
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 	glBindVertexArray(vao);
@@ -156,6 +203,7 @@ void UIRenderer::rect(float x, float y, float w, float h, const glm::vec4& color
 	if (!ready || w <= 0.f || h <= 0.f || color.a <= 0.f) return;
 	glUniform4f(rectLoc, x, y, w, h);
 	glUniform4fv(colorLoc, 1, glm::value_ptr(color));
+	glUniform1i(texturedLoc, GL_FALSE);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
@@ -170,30 +218,31 @@ void UIRenderer::drawGlyph(char c, float x, float y, float pixel) {
 	const auto& table = glyphs();
 	auto it = table.find((char)std::toupper((unsigned char)c));
 	if (it == table.end()) return; // 공백·미지원 문자는 빈칸
-
-	const char* bits = it->second;
-	for (int row = 0; row < 7; ++row) {
-		// 가로로 이어진 칸은 사각형 하나로 합쳐 그린다
-		int col = 0;
-		while (col < 5) {
-			if (bits[row * 5 + col] != '1') { ++col; continue; }
-			int start = col;
-			while (col < 5 && bits[row * 5 + col] == '1') ++col;
-			glUniform4f(rectLoc, x + start * pixel, y + row * pixel, (col - start) * pixel, pixel);
-			glDrawArrays(GL_TRIANGLES, 0, 6);
-		}
-	}
+	const int index = (int)std::distance(table.begin(), it);
+	const float atlasWidth = (float)(atlasColumns * cellWidth);
+	const float atlasHeight = (float)(((int)table.size() + atlasColumns - 1) / atlasColumns * cellHeight);
+	glUniform4f(rectLoc, x, y, glyphWidth * pixel, glyphHeight * pixel);
+	glUniform4f(uvRectLoc,
+		(index % atlasColumns * cellWidth) / atlasWidth,
+		(index / atlasColumns * cellHeight) / atlasHeight,
+		glyphWidth / atlasWidth, glyphHeight / atlasHeight);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
 void UIRenderer::text(const std::string& str, float x, float y, float pixel, const glm::vec4& color) {
 	if (!ready || color.a <= 0.f) return;
 	glUniform4fv(colorLoc, 1, glm::value_ptr(color));
+	glUniform1i(texturedLoc, GL_TRUE);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, fontAtlas);
 
 	float cursor = x;
 	for (char c : str) {
 		drawGlyph(c, cursor, y, pixel);
 		cursor += 6.f * pixel; // 글자 5칸 + 간격 1칸
 	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glUniform1i(texturedLoc, GL_FALSE);
 }
 
 float UIRenderer::textWidth(const std::string& str, float pixel) const {
