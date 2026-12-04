@@ -1,0 +1,363 @@
+﻿#include "Boss.h"
+#include "global.h"
+#include <algorithm>
+#include <cmath>
+
+namespace {
+	float distanceXZ(const glm::vec3& a, const glm::vec3& b) {
+		float dx = a.x - b.x;
+		float dz = a.z - b.z;
+		return std::sqrt(dx * dx + dz * dz);
+	}
+
+	glm::vec3 flatNormalize(glm::vec3 v) {
+		v.y = 0.f;
+		float len = std::sqrt(v.x * v.x + v.z * v.z);
+		return len > 1e-5f ? v / len : glm::vec3(0.f);
+	}
+
+	// XZ 평면에서 y축 기준 회전
+	glm::vec3 rotateY(const glm::vec3& v, float degrees) {
+		float r = glm::radians(degrees);
+		float c = std::cos(r), s = std::sin(r);
+		return glm::vec3(v.x * c + v.z * s, 0.f, -v.x * s + v.z * c);
+	}
+
+	// from → to 부호 있는 각도(도). 양수면 rotateY(+)
+	float signedAngle(const glm::vec3& from, const glm::vec3& to) {
+		float cross = from.z * to.x - from.x * to.z;
+		float dot = from.x * to.x + from.z * to.z;
+		return glm::degrees(std::atan2(cross, dot));
+	}
+}
+
+Boss::Boss(ParsingObj& loader) {
+	tank = new LowPolyTank(loader);
+	tank->setWeapon(LowPolyTank::Weapon::Cannon);
+
+	// 보스 색: 검붉은 차체 + 어두운 바퀴·궤도
+	for (Mesh* mesh : tank->meshes) {
+		glm::vec3 c = mesh->color;
+		float brightness = (c.r + c.g + c.b) / 3.f;
+		glm::vec3 bossColor = brightness < 0.25f
+			? glm::vec3(0.12f, 0.1f, 0.1f)                 // 궤도·바퀴
+			: glm::vec3(0.55f, 0.12f, 0.1f) * (brightness / 0.45f); // 차체·포탑
+		mesh->color = glm::clamp(bossColor, glm::vec3(0.f), glm::vec3(1.f));
+		baseColors[mesh] = mesh->color;
+	}
+
+	// 포탑 위 조명을 붉은 경고등으로
+	Light& light = tank->getTopLight();
+	light.color = glm::vec3(1.f, 0.15f, 0.1f);
+	light.intensity = 0.f;
+}
+
+Boss::~Boss() {
+	setVisible(false);
+	delete tank;
+}
+
+void Boss::setVisible(bool visible) {
+	if (visible && !inModels) {
+		models.push_back(tank);
+		inModels = true;
+	}
+	else if (!visible && inModels) {
+		models.erase(std::remove(models.begin(), models.end(), tank), models.end());
+		inModels = false;
+	}
+
+	if (visible && !lightRegistered) {
+		lightManger.add(tank->getTopLight());
+		lightRegistered = true;
+	}
+	else if (!visible && lightRegistered) {
+		lightManger.remove(tank->getTopLight());
+		lightRegistered = false;
+	}
+}
+
+void Boss::spawn(const glm::vec3& gatePos, const glm::vec3& target) {
+	state = State::Entering;
+	hp = maxHp;
+	entryTarget = target;
+	fireCooldown = 2.f; // 등장 직후 바로 쏘지 않게
+	strafeTimer = 0.f;
+	hitFlash = 0.f;
+	dyingTime = 0.f;
+	shells.clear();
+	pendingDamage = 0;
+	pendingExplosions.clear();
+
+	tank->transform = glm::translate(glm::mat4(1.f), glm::vec3(gatePos.x, 0.f, gatePos.z))
+		* glm::scale(glm::mat4(1.f), glm::vec3(bodyScale));
+	tank->moveDirection = glm::vec3(0.f);
+	aimDirection = flatNormalize(target - gatePos);
+	tank->aimAt(getPosition() + aimDirection * 5.f);
+
+	setVisible(true);
+	applyColors();
+}
+
+void Boss::reset() {
+	state = State::Inactive;
+	shells.clear();
+	pendingDamage = 0;
+	pendingExplosions.clear();
+	hitFlash = 0.f;
+	setVisible(false);
+}
+
+void Boss::update(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map) {
+	if (state == State::Inactive || state == State::Dead) return;
+
+	hitFlash = glm::max(0.f, hitFlash - deltaTime);
+	lightPulse += deltaTime;
+
+	if (state == State::Dying) {
+		updateDying(deltaTime);
+		updateShells(deltaTime, playerPos, playerRadius, map);
+		applyColors();
+		return;
+	}
+
+	if (state == State::Entering) {
+		// 출입구에서 지정 위치까지 직진 (맵 밖에서 들어오므로 벽 판정 없음)
+		glm::vec3 pos = getPosition();
+		glm::vec3 to = entryTarget - pos;
+		to.y = 0.f;
+		if (glm::dot(to, to) < 0.05f) {
+			tank->moveDirection = glm::vec3(0.f);
+			state = State::Fighting;
+		}
+		else {
+			tank->setMoveSpeed(enterSpeed);
+			tank->moveDirection = flatNormalize(to);
+			tank->update(deltaTime);
+		}
+	}
+	else {
+		moveBody(deltaTime, playerPos, playerRadius, map);
+	}
+
+	rotateTurret(deltaTime, playerPos);
+	if (state == State::Fighting) tryFire(playerPos);
+	updateShells(deltaTime, playerPos, playerRadius, map);
+
+	// 경고등: 분노 시 빠르게 깜빡임
+	Light& light = tank->getTopLight();
+	float speed = isEnraged() ? 9.f : 3.f;
+	light.intensity = 2.f + 1.5f * (0.5f + 0.5f * std::sin(lightPulse * speed));
+
+	applyColors();
+}
+
+void Boss::moveBody(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map) {
+	glm::vec3 pos = getPosition();
+	glm::vec3 toPlayer = flatNormalize(playerPos - pos);
+	float dist = distanceXZ(playerPos, pos);
+
+	// 너무 멀면 접근, 너무 가까우면 후퇴, 적당하면 옆으로 돌기
+	glm::vec3 dir(0.f);
+	float speed = moveSpeed;
+	if (dist > preferredMax) {
+		dir = toPlayer;
+	}
+	else if (dist < preferredMin) {
+		dir = -toPlayer;
+	}
+	else {
+		strafeTimer -= deltaTime;
+		if (strafeTimer <= 0.f) {
+			strafeSign = Random::flt(0.f, 1.f) < 0.5f ? -1.f : 1.f;
+			strafeTimer = Random::flt(2.f, 3.5f);
+		}
+		dir = glm::vec3(-toPlayer.z, 0.f, toPlayer.x) * strafeSign;
+		speed = moveSpeed * 0.6f;
+	}
+
+	if (glm::dot(dir, dir) < 1e-6f) {
+		tank->moveDirection = glm::vec3(0.f);
+		return;
+	}
+
+	tank->setMoveSpeed(speed);
+	tank->moveDirection = dir;
+	tank->update(deltaTime);
+
+	// 벽·플레이어와 겹치면 축별로 되돌린다 (벽을 따라 미끄러짐)
+	glm::vec3 after = getPosition();
+	float minPlayerDist = radius + playerRadius;
+	auto canStand = [&](const glm::vec3& p) {
+		return map.canOccupy(p, radius) && distanceXZ(p, playerPos) >= minPlayerDist;
+	};
+
+	glm::vec3 resolved = pos;
+	glm::vec3 candidate = resolved;
+	candidate.x = after.x;
+	if (canStand(candidate)) resolved.x = candidate.x;
+	candidate = resolved;
+	candidate.z = after.z;
+	if (canStand(candidate)) resolved.z = candidate.z;
+	else if (strafeTimer > 0.f) strafeSign = -strafeSign; // 벽에 막히면 반대로 돌기
+
+	tank->transform[3].x = resolved.x;
+	tank->transform[3].z = resolved.z;
+	tank->syncTopLightPosition();
+}
+
+void Boss::rotateTurret(float deltaTime, const glm::vec3& playerPos) {
+	glm::vec3 target = flatNormalize(playerPos - getPosition());
+	if (glm::dot(target, target) < 1e-6f) return;
+
+	float angle = signedAngle(aimDirection, target);
+	float maxStep = (isEnraged() ? enragedTurnRate : turnRate) * deltaTime;
+	float step = glm::clamp(angle, -maxStep, maxStep);
+	aimDirection = flatNormalize(rotateY(aimDirection, step));
+
+	tank->aimAt(getPosition() + aimDirection * 5.f);
+}
+
+void Boss::tryFire(const glm::vec3& playerPos) {
+	// 쿨다운은 updateShells 전에 프레임마다 줄어든다
+	if (fireCooldown > 0.f) return;
+
+	glm::vec3 pos = getPosition();
+	if (distanceXZ(playerPos, pos) > fireRange) return;
+
+	glm::vec3 target = flatNormalize(playerPos - pos);
+	if (std::abs(signedAngle(aimDirection, target)) > aimTolerance) return;
+
+	glm::vec3 muzzle = tank->getMuzzlePosition();
+	float lifetime = fireRange / shellSpeed + 0.5f;
+
+	if (isEnraged()) {
+		for (float offset : { -spreadAngle, 0.f, spreadAngle }) {
+			shells.emplace_back(muzzle, rotateY(aimDirection, offset), shellSpeed, lifetime, true);
+		}
+		fireCooldown = enragedFireInterval;
+	}
+	else {
+		shells.emplace_back(muzzle, aimDirection, shellSpeed, lifetime, true);
+		fireCooldown = fireInterval;
+	}
+
+	// 발사 반동 섬광
+	pendingExplosions.push_back({ muzzle, 0.25f });
+}
+
+void Boss::updateShells(float deltaTime, const glm::vec3& playerPos, float playerRadius, const Map& map) {
+	fireCooldown = glm::max(0.f, fireCooldown - deltaTime);
+
+	float hitReach = playerRadius + shellRadius;
+	for (size_t i = 0; i < shells.size();) {
+		Bullet& shell = shells[i];
+		glm::vec3 previous = shell.position;
+		shell.update(deltaTime);
+
+		bool remove = false;
+		glm::vec3 hitPosition;
+		if (map.hitBarrier(previous, shell.position, hitPosition)) {
+			pendingExplosions.push_back({ hitPosition, 0.45f });
+			remove = true;
+		}
+		else if (distanceXZ(shell.position, playerPos) <= hitReach) {
+			pendingDamage += shellDamage;
+			pendingHitDir += shell.direction;
+			pendingExplosions.push_back({ shell.position, 0.55f });
+			remove = true;
+		}
+		else if (shell.isExpired()) {
+			pendingExplosions.push_back({ shell.position, 0.35f });
+			remove = true;
+		}
+
+		if (remove) shells.erase(shells.begin() + i);
+		else ++i;
+	}
+}
+
+void Boss::updateDying(float deltaTime) {
+	dyingTime += deltaTime;
+	tank->moveDirection = glm::vec3(0.f);
+
+	// 차체 곳곳에서 연쇄 폭발
+	nextDyingBlast -= deltaTime;
+	if (nextDyingBlast <= 0.f) {
+		glm::vec3 offset(Random::flt(-0.7f, 0.7f), Random::flt(0.2f, 0.8f), Random::flt(-0.7f, 0.7f));
+		pendingExplosions.push_back({ getPosition() + offset, Random::flt(0.5f, 0.9f) });
+		nextDyingBlast = Random::flt(0.12f, 0.25f);
+	}
+
+	Light& light = tank->getTopLight();
+	light.intensity = 3.f * (1.f - dyingTime / dyingDuration);
+
+	if (dyingTime >= dyingDuration) {
+		// 마지막 큰 폭발 후 사라짐
+		pendingExplosions.push_back({ getPosition() + glm::vec3(0.f, 0.5f, 0.f), 1.8f });
+		state = State::Dead;
+		setVisible(false);
+	}
+}
+
+bool Boss::hitByBullet(const glm::vec3& bulletPos, float bulletRadius, int damage) {
+	if (!isAlive()) return false;
+	if (distanceXZ(bulletPos, getPosition()) > radius + bulletRadius) return false;
+
+	hp -= damage;
+	hitFlash = 0.08f;
+
+	if (hp <= 0) {
+		hp = 0;
+		state = State::Dying;
+		dyingTime = 0.f;
+		nextDyingBlast = 0.f;
+		shells.clear();
+	}
+	return true;
+}
+
+bool Boss::blocks(const glm::vec3& pos, float r) const {
+	if (!isVisible()) return false;
+	return distanceXZ(pos, glm::vec3(tank->transform[3])) < radius + r;
+}
+
+int Boss::takePlayerHits(glm::vec3* hitDirection) {
+	int damage = pendingDamage;
+	if (hitDirection && damage > 0) {
+		*hitDirection = flatNormalize(pendingHitDir);
+	}
+	pendingDamage = 0;
+	pendingHitDir = glm::vec3(0.f);
+	return damage;
+}
+
+std::vector<Boss::ExplosionEvent> Boss::takeExplosions() {
+	std::vector<ExplosionEvent> result;
+	result.swap(pendingExplosions);
+	return result;
+}
+
+void Boss::drawShells(Mesh& shellMesh) {
+	for (const Bullet& shell : shells) {
+		float yaw = std::atan2(-shell.direction.x, -shell.direction.z);
+		shellMesh.transform = glm::translate(glm::mat4(1.f), shell.position);
+		shellMesh.transform = glm::rotate(shellMesh.transform, yaw, glm::vec3(0.f, 1.f, 0.f));
+		shellMesh.transform = glm::scale(shellMesh.transform, glm::vec3(0.12f, 0.12f, 0.22f));
+		shellMesh.draw();
+	}
+}
+
+void Boss::applyColors() {
+	float dying = state == State::Dying ? glm::clamp(dyingTime / dyingDuration, 0.f, 1.f) : 0.f;
+
+	for (Mesh* mesh : tank->meshes) {
+		auto it = baseColors.find(mesh);
+		if (it == baseColors.end()) continue;
+
+		glm::vec3 c = it->second;
+		if (hitFlash > 0.f) c = glm::mix(c, glm::vec3(1.f), 0.7f);           // 피격: 하얗게
+		if (dying > 0.f) c = glm::mix(c, glm::vec3(0.05f), dying * 0.8f);     // 사망: 그을림
+		mesh->color = c;
+	}
+}
