@@ -36,8 +36,11 @@ public:
 	float maxOpacity = 0.75f;
 
 	float growTime = 0.6f;   // 최대 크기까지 퍼지는 시간
-	float stayTime = 6.f;    // 다 퍼진 뒤 유지되는 시간
-	float fadeTime = 2.f;    // 사라지는 시간
+	// 자국이 한 판 동안 맵에 계속 쌓이도록 기본은 사라지지 않음 (재시작 시 초기화)
+	// 개수가 가득 차면 가장 오래된 웅덩이를 재사용한다
+	bool fadeOut = false;
+	float stayTime = 6.f;    // fadeOut일 때: 다 퍼진 뒤 유지되는 시간
+	float fadeTime = 2.f;    // fadeOut일 때: 사라지는 시간
 	float minRadius = 0.35f; // 최대 반지름 랜덤 범위
 	float maxRadius = 0.55f;
 

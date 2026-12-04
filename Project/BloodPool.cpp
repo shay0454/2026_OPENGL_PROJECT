@@ -112,7 +112,7 @@ void BloodPoolManager::update(float deltaTime) {
 
 		// 2) 유지 후 서서히 투명해짐
 		float fadeStart = growTime + stayTime;
-		if (pool->age > fadeStart) {
+		if (fadeOut && pool->age > fadeStart) {
 			float f = glm::clamp((pool->age - fadeStart) / fadeTime, 0.f, 1.f);
 			pool->opacity = maxOpacity * (1.f - f);
 

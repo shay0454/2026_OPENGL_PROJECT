@@ -1,22 +1,26 @@
 ﻿#include "EnemyManager.h"
 #include "Random.h"
 
-void EnemyManager::init(int poolSize, float mapSize) {
-	// 웨이브별 난이도: {적 수, 속도, HP, 스폰 간격}
+void EnemyManager::init(int poolSize, float mapWidth, float mapDepth) {
+	// 웨이브별 난이도: {적 수, 속도, HP, 스폰 간격, 출입구 수}
+	// 1~2웨이브는 상·하단만, 3웨이브부터 좌·우 출입구도 열린다
 	// 수치는 플레이해 보면서 조정
 	waves = {
-		{  6, 1.0f, 20, 1.20f },
-		{ 10, 1.2f, 25, 1.00f },
-		{ 14, 1.4f, 30, 0.85f },
-		{ 18, 1.6f, 35, 0.70f },
-		{ 24, 1.8f, 40, 0.60f },
+		{  6, 1.0f, 20, 1.20f, 2 },
+		{ 10, 1.2f, 25, 1.00f, 2 },
+		{ 14, 1.4f, 30, 0.85f, 4 },
+		{ 18, 1.6f, 35, 0.70f, 4 },
+		{ 24, 1.8f, 40, 0.60f, 4 },
 	};
 
-	// 상단(-z)·하단(+z) 통로. 맵 가장자리보다 조금 바깥에서 생성
-	float edge = mapSize * 0.5f + 0.5f;
+	// 출입구 바로 바깥에서 생성 (상단 -z, 하단 +z, 좌측 -x, 우측 +x)
+	float edgeZ = mapDepth * 0.5f + 0.5f;
+	float edgeX = mapWidth * 0.5f + 0.5f;
 	spawnPoints = {
-		{ 0.f, 0.f, -edge },
-		{ 0.f, 0.f,  edge },
+		{ 0.f, 0.f, -edgeZ },
+		{ 0.f, 0.f,  edgeZ },
+		{ -edgeX, 0.f, 0.f },
+		{  edgeX, 0.f, 0.f },
 	};
 
 	for (int i = 0; i < poolSize; ++i) {
@@ -43,6 +47,8 @@ void EnemyManager::reset() {
 	waveRunning = false;
 	allWavesCleared = false;
 	score = 0;
+	clearedWave = 0;
+	clearedBonus = 0;
 	killedPositions.clear();
 }
 
@@ -61,8 +67,12 @@ bool EnemyManager::spawnOne() {
 		if (enemy->active) continue;
 
 		const WaveInfo& wave = waves[currentWave];
-		glm::vec3 point = spawnPoints[Random::integer(0, (int)spawnPoints.size() - 1)];
-		point.x += Random::flt(-spawnJitter, spawnJitter);
+		int gates = glm::clamp(wave.gateCount, 1, (int)spawnPoints.size());
+		glm::vec3 point = spawnPoints[Random::integer(0, gates - 1)];
+
+		// 출입구 방향과 수직으로 흔들기 (상·하단은 x, 좌·우는 z)
+		if (std::abs(point.z) >= std::abs(point.x)) point.x += Random::flt(-spawnJitter, spawnJitter);
+		else point.z += Random::flt(-spawnJitter, spawnJitter);
 
 		enemy->spawn(point, wave.hp, wave.moveSpeed);
 		return true;
@@ -72,13 +82,38 @@ bool EnemyManager::spawnOne() {
 	return false;
 }
 
+void EnemyManager::debugSkipToBoss() {
+	for (Enemy* enemy : pool) enemy->kill();
+	currentWave = totalWaves() - 1;
+	spawnedInWave = waves.empty() ? 0 : waves[currentWave].enemyCount;
+	waveRunning = false;
+	breakTimer = 0.f;
+	allWavesCleared = true;
+	clearedWave = 0;
+	std::cout << "[디버그] 보스전으로 이동\n";
+}
+
+int EnemyManager::takeClearedWave(int* bonus) {
+	int wave = clearedWave;
+	if (bonus) *bonus = clearedBonus;
+	clearedWave = 0;
+	clearedBonus = 0;
+	return wave;
+}
+
+int EnemyManager::remainingInWave() const {
+	if (currentWave < 0 || currentWave >= totalWaves()) return 0;
+	int notSpawned = glm::max(0, waves[currentWave].enemyCount - spawnedInWave);
+	return notSpawned + aliveCount();
+}
+
 std::vector<glm::vec3> EnemyManager::takeKilledPositions() {
 	std::vector<glm::vec3> result;
 	result.swap(killedPositions);
 	return result;
 }
 
-void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
+void EnemyManager::update(float deltaTime, const glm::vec3& playerPos, float playerRadius) {
 	// 1) 웨이브 진행
 	if (!waveRunning && !allWavesCleared) {
 		breakTimer -= deltaTime;
@@ -103,6 +138,9 @@ void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
 			// 이번 웨이브 클리어
 			waveRunning = false;
 			std::cout << "[Wave " << waveNumber() << "] 클리어\n";
+			clearedWave = waveNumber();
+			clearedBonus = waveClearBonus * clearedWave;
+			score += clearedBonus;
 
 			if (currentWave + 1 < totalWaves()) {
 				breakTimer = waveBreakTime;
@@ -114,15 +152,54 @@ void EnemyManager::update(float deltaTime, const glm::vec3& playerPos) {
 		}
 	}
 
-	// 2) 추격 + 이동
+	// 2) 추격 → 사거리 안이면 공격 시작
 	for (Enemy* enemy : pool) {
 		if (!enemy->active) continue;
-		enemy->chase(playerPos, enemy->radius * 1.5f);
+
+		// 플레이어 몸체에 파고들지 않고 바로 앞에서 멈춤
+		float stopDistance = playerRadius + enemy->radius * 0.9f;
+		float attackReach = playerRadius + enemy->radius * 1.6f;
+
+		if (enemy->isAttacking()) {
+			enemy->faceTowards(playerPos);
+		}
+		else {
+			// 아직 맵 밖(출입구 바깥)이면 플레이어 대신 맵 중앙 쪽으로 똑바로 걸어 들어온다
+			bool outside = canOccupy && !canOccupy(enemy->position, enemy->radius);
+			if (outside) enemy->chase(glm::vec3(0.f), 0.f);
+			else enemy->chase(playerPos, stopDistance);
+			if (enemy->contactCooldown <= 0.f &&
+				distanceXZSq(enemy->position, playerPos) <= attackReach * attackReach) {
+				enemy->faceTowards(playerPos);
+				enemy->startAttack();
+				enemy->contactCooldown = contactInterval;
+			}
+		}
+
+		glm::vec3 before = enemy->position;
 		enemy->update(deltaTime);
+		resolveWalls(enemy, before);
 	}
 
 	// 3) 적끼리 겹치지 않게 밀어내기
 	separateEnemies();
+}
+
+void EnemyManager::resolveWalls(Enemy* enemy, const glm::vec3& before) {
+	if (!canOccupy) return;
+	// 아직 맵 밖(통로 바깥)에서 들어오는 중이면 막지 않음
+	if (!canOccupy(before, enemy->radius)) return;
+
+	// 축별로 따로 검사해 벽을 따라 미끄러지게
+	glm::vec3 after = enemy->position;
+	glm::vec3 pos = before;
+	glm::vec3 candidate = pos;
+	candidate.x = after.x;
+	if (canOccupy(candidate, enemy->radius)) pos.x = candidate.x;
+	candidate = pos;
+	candidate.z = after.z;
+	if (canOccupy(candidate, enemy->radius)) pos.z = candidate.z;
+	enemy->position = pos;
 }
 
 void EnemyManager::separateEnemies() {
@@ -154,21 +231,28 @@ void EnemyManager::separateEnemies() {
 	}
 }
 
-int EnemyManager::checkPlayerContact(const glm::vec3& playerPos, float playerRadius) {
+int EnemyManager::checkPlayerContact(const glm::vec3& playerPos, float playerRadius, glm::vec3* hitDirection) {
 	int totalDamage = 0;
+	glm::vec3 pushSum(0.f);
 
 	for (Enemy* enemy : pool) {
-		if (!enemy->active) continue;
-		if (enemy->contactCooldown > 0.f) continue;
+		if (!enemy->active || !enemy->hitReady) continue;
+		enemy->hitReady = false; // 이번 공격의 타격 판정은 한 번만
 
-		// 추격 정지 거리(radius*1.5)보다 조금 넓게 잡아야 붙은 적이 공격한다
-		float reach = playerRadius + enemy->radius * 1.6f;
-		if (distanceXZSq(enemy->position, playerPos) <= reach * reach) {
-			totalDamage += contactDamage;
-			enemy->contactCooldown = contactInterval;
-		}
+		// 내려찍는 순간 사거리(공격 시작 사거리보다 약간 넓음) 안에 있어야 맞는다
+		float reach = playerRadius + enemy->radius * 2.2f;
+		if (distanceXZSq(enemy->position, playerPos) > reach * reach) continue;
+
+		totalDamage += contactDamage;
+
+		glm::vec3 away = playerPos - enemy->position;
+		away.y = 0.f;
+		if (glm::dot(away, away) > 1e-6f) pushSum += glm::normalize(away);
 	}
 
+	if (hitDirection && totalDamage > 0) {
+		*hitDirection = glm::dot(pushSum, pushSum) > 1e-6f ? glm::normalize(pushSum) : glm::vec3(0.f);
+	}
 	return totalDamage;
 }
 
