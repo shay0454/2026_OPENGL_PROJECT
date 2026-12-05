@@ -42,7 +42,7 @@ void main ()
 	else
 		color = vec4(vColor, 1.0);
 
-	vec3 lighting = vec3(0.01);
+	vec3 lighting = vec3(0.05);
 	vec3 viewDir = normalize(viewPos - FragPos);
 
 	int count = clamp(lightCount, 0, MAX_LIGHTS);
