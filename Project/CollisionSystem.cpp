@@ -186,8 +186,8 @@ void CollisionSystem::resolveBullets() {
                     bullet.barrierNormal = { 0.f, 0.f, local.y < 0.f ? -1.f : 1.f };
             }
             bullet.collided = true;
-            if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, 10);
-            if (hitBoss && !bullet.explosive) boss->takeDamage(10);
+            if (hitEnemy && !bullet.explosive) enemies.damageEnemy(*hitEnemy, bullet.damage);
+            if (hitBoss && !bullet.explosive) boss->takeDamage(bullet.damage);
         }
     }
 }
