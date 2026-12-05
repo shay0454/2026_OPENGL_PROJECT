@@ -44,9 +44,9 @@ struct FireState {
 	const int maxAutomaticAmmo = 200;
 	const int maxCannonAmmo = 10;
 	const int automaticAmmoRefill = 50;
-	const int cannonAmmoRefill = 3;
-	int automaticAmmo = maxAutomaticAmmo;
-	int cannonAmmo = maxCannonAmmo;
+	const int cannonAmmoRefill = 5;
+	int automaticAmmo = 0;
+	int cannonAmmo = 0;
 	const float bulletSpeed = 28.f;
 	const float bulletLifetime = 2.f;
 	const float automaticInterval = 60.f / 800.f;
@@ -70,8 +70,8 @@ const float explosionRadius = 1.5f;
 
 void resetGame() {
 	enemyManager.reset();
-	fire.automaticAmmo = fire.maxAutomaticAmmo;
-	fire.cannonAmmo = fire.maxCannonAmmo;
+	fire.automaticAmmo = 0;
+	fire.cannonAmmo = 0;
 	fire.singleCooldown = 0.f;
 	fire.automaticCooldown = 0.f;
 	fire.cannonCooldown = 0.f;
@@ -81,6 +81,7 @@ void resetGame() {
 	tankHp = 100;
 	if (activeTank) {
 		activeTank->reset();
+		activeTank->setWeapon(LowPolyTank::Weapon::SingleShot);
 	}
 	if (activeBullets) activeBullets->clear();
 	if (explosionManager) explosionManager->reset();
@@ -119,6 +120,8 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 		// [디버그] 전투 중 B: 웨이브를 건너뛰고 바로 보스전 (발표 시연용)
 		else if (key == GLFW_KEY_B && gameState == GameState::Playing && !bossSpawned) {
 			enemyManager.debugSkipToBoss();
+			fire.automaticAmmo = glm::max(fire.automaticAmmo, fire.automaticAmmoRefill);
+			fire.cannonAmmo = glm::max(fire.cannonAmmo, fire.cannonAmmoRefill);
 		}
 		else if (key == GLFW_KEY_F3) {
 			showCollisionDebug = !showCollisionDebug;
@@ -135,8 +138,8 @@ void inputProcess(float deltaTime) {
 	};
 	// 무기 전환
 	if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::SingleShot);
-	if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Automatic);
-	if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Cannon);
+	if (fire.automaticAmmo > 0 && glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Automatic);
+	if (fire.cannonAmmo > 0 && glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Cannon);
 }
 
 void aimTankAtMouse(LowPolyTank& tank) {
@@ -182,7 +185,7 @@ void update(float deltaTime) {
     for (size_t i = 0; i < bullets.size();) {
         if (bullets[i].collided || bullets[i].isExpired()) {
             if (bullets[i].explosive && bullets[i].collided) {
-                collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 30);
+                collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 35);
                 explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
                 // 배리어에 맞았을 때만 조명을 벽 표면 바깥으로 조금 옮긴다.
                 explosionLight.position = bullets[i].position + bullets[i].barrierNormal * 0.15f;
@@ -200,7 +203,8 @@ void update(float deltaTime) {
     int waveBonus = 0;
     if (int clearedWave = enemyManager.takeClearedWave(&waveBonus)) {
         fire.automaticAmmo = glm::min(fire.maxAutomaticAmmo, fire.automaticAmmo + fire.automaticAmmoRefill);
-        fire.cannonAmmo = glm::min(fire.maxCannonAmmo, fire.cannonAmmo + fire.cannonAmmoRefill);
+        if (clearedWave >= 3)
+            fire.cannonAmmo = glm::min(fire.maxCannonAmmo, fire.cannonAmmo + fire.cannonAmmoRefill);
         gameUI.onWaveCleared(clearedWave, waveBonus);
     }
     glm::vec3 tankPos(tank.transform[3]);
