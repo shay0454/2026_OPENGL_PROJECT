@@ -9,7 +9,7 @@ GLuint VAO = 0, VBO = 0, EBO = 0;
 GLuint modelTextureID = 0;
 
 // 배경 값
-glm::vec3 backgroundColor(0.53f, 0.81f, 0.92f);
+glm::vec3 backgroundColor(0.f, 0.f, 0.f);
 
 bool curlingMode = false;
 
