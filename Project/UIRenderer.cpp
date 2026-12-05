@@ -1,8 +1,6 @@
 ﻿#include "UIRenderer.h"
 #include <cctype>
-#include <iterator>
-#include <map>
-#include <vector>
+#include "stb_image.h"
 
 namespace {
 	const char* UI_VERTEX_SHADER = R"(
@@ -46,54 +44,8 @@ void main() {
 		return shader;
 	}
 
-	// 5x7 픽셀 폰트. 한 줄에 5글자('1' = 칠함), 위에서 아래로 7줄
-	const std::map<char, const char*>& glyphs() {
-		static const std::map<char, const char*> table = {
-			{ 'A', "01110" "10001" "10001" "11111" "10001" "10001" "10001" },
-			{ 'B', "11110" "10001" "10001" "11110" "10001" "10001" "11110" },
-			{ 'C', "01110" "10001" "10000" "10000" "10000" "10001" "01110" },
-			{ 'D', "11110" "10001" "10001" "10001" "10001" "10001" "11110" },
-			{ 'E', "11111" "10000" "10000" "11110" "10000" "10000" "11111" },
-			{ 'F', "11111" "10000" "10000" "11110" "10000" "10000" "10000" },
-			{ 'G', "01110" "10001" "10000" "10111" "10001" "10001" "01111" },
-			{ 'H', "10001" "10001" "10001" "11111" "10001" "10001" "10001" },
-			{ 'I', "01110" "00100" "00100" "00100" "00100" "00100" "01110" },
-			{ 'J', "00111" "00010" "00010" "00010" "00010" "10010" "01100" },
-			{ 'K', "10001" "10010" "10100" "11000" "10100" "10010" "10001" },
-			{ 'L', "10000" "10000" "10000" "10000" "10000" "10000" "11111" },
-			{ 'M', "10001" "11011" "10101" "10101" "10001" "10001" "10001" },
-			{ 'N', "10001" "10001" "11001" "10101" "10011" "10001" "10001" },
-			{ 'O', "01110" "10001" "10001" "10001" "10001" "10001" "01110" },
-			{ 'P', "11110" "10001" "10001" "11110" "10000" "10000" "10000" },
-			{ 'Q', "01110" "10001" "10001" "10001" "10101" "10010" "01101" },
-			{ 'R', "11110" "10001" "10001" "11110" "10100" "10010" "10001" },
-			{ 'S', "01111" "10000" "10000" "01110" "00001" "00001" "11110" },
-			{ 'T', "11111" "00100" "00100" "00100" "00100" "00100" "00100" },
-			{ 'U', "10001" "10001" "10001" "10001" "10001" "10001" "01110" },
-			{ 'V', "10001" "10001" "10001" "10001" "10001" "01010" "00100" },
-			{ 'W', "10001" "10001" "10001" "10101" "10101" "10101" "01010" },
-			{ 'X', "10001" "10001" "01010" "00100" "01010" "10001" "10001" },
-			{ 'Y', "10001" "10001" "01010" "00100" "00100" "00100" "00100" },
-			{ 'Z', "11111" "00001" "00010" "00100" "01000" "10000" "11111" },
-			{ '0', "01110" "10001" "10011" "10101" "11001" "10001" "01110" },
-			{ '1', "00100" "01100" "00100" "00100" "00100" "00100" "01110" },
-			{ '2', "01110" "10001" "00001" "00010" "00100" "01000" "11111" },
-			{ '3', "11111" "00010" "00100" "00010" "00001" "10001" "01110" },
-			{ '4', "00010" "00110" "01010" "10010" "11111" "00010" "00010" },
-			{ '5', "11111" "10000" "11110" "00001" "00001" "10001" "01110" },
-			{ '6', "00110" "01000" "10000" "11110" "10001" "10001" "01110" },
-			{ '7', "11111" "00001" "00010" "00100" "01000" "01000" "01000" },
-			{ '8', "01110" "10001" "10001" "01110" "10001" "10001" "01110" },
-			{ '9', "01110" "10001" "10001" "01111" "00001" "00010" "01100" },
-			{ '/', "00001" "00010" "00010" "00100" "01000" "01000" "10000" },
-			{ ':', "00000" "01100" "01100" "00000" "01100" "01100" "00000" },
-			{ '!', "00100" "00100" "00100" "00100" "00100" "00000" "00100" },
-			{ '-', "00000" "00000" "00000" "11111" "00000" "00000" "00000" },
-			{ '.', "00000" "00000" "00000" "00000" "00000" "01100" "01100" },
-			{ '+', "00000" "00100" "00100" "11111" "00100" "00100" "00000" },
-		};
-		return table;
-	}
+	// PNG의 6x8 칸 순서. ASCII 문자 순서로 배치했다.
+	const std::string glyphOrder = "!+-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 	constexpr int atlasColumns = 16;
 	constexpr int glyphWidth = 5;
@@ -143,26 +95,21 @@ bool UIRenderer::init() {
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
 	glBindVertexArray(0);
 
-	// 기존 5x7 글꼴을 초기화 시 한 번만 RGBA 아틀라스에 굽는다.
-	const int atlasWidth = atlasColumns * cellWidth;
-	const int atlasHeight = ((int)glyphs().size() + atlasColumns - 1) / atlasColumns * cellHeight;
-	std::vector<unsigned char> pixels(atlasWidth * atlasHeight * 4, 0);
-	int index = 0;
-	for (const auto& glyph : glyphs()) {
-		const int baseX = (index % atlasColumns) * cellWidth;
-		const int baseY = (index / atlasColumns) * cellHeight;
-		for (int row = 0; row < glyphHeight; ++row) {
-			for (int col = 0; col < glyphWidth; ++col) {
-				const int offset = ((baseY + row) * atlasWidth + baseX + col) * 4;
-				pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
-				pixels[offset + 3] = glyph.second[row * glyphWidth + col] == '1' ? 255 : 0;
-			}
-		}
-		++index;
+	// 16열, 6x8 칸으로 배치한 PNG를 불러온다.
+	int atlasWidth = 0, atlasHeight = 0, channels = 0;
+	stbi_set_flip_vertically_on_load(true);
+	unsigned char* pixels = stbi_load("assets/textures/ui/font_atlas.png",
+		&atlasWidth, &atlasHeight, &channels, STBI_rgb_alpha);
+	const int expectedHeight = ((int)glyphOrder.size() + atlasColumns - 1) / atlasColumns * cellHeight;
+	if (!pixels || atlasWidth != atlasColumns * cellWidth || atlasHeight != expectedHeight) {
+		std::cerr << "[UI] font atlas missing or invalid: assets/textures/ui/font_atlas.png\n";
+		stbi_image_free(pixels);
+		return false;
 	}
 	glGenTextures(1, &fontAtlas);
 	glBindTexture(GL_TEXTURE_2D, fontAtlas);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	stbi_image_free(pixels);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -215,17 +162,15 @@ void UIRenderer::rectOutline(float x, float y, float w, float h, float t, const 
 }
 
 void UIRenderer::drawGlyph(char c, float x, float y, float pixel) {
-	const auto& table = glyphs();
-	auto it = table.find((char)std::toupper((unsigned char)c));
-	if (it == table.end()) return; // 공백·미지원 문자는 빈칸
-	const int index = (int)std::distance(table.begin(), it);
+	const size_t index = glyphOrder.find((char)std::toupper((unsigned char)c));
+	if (index == std::string::npos) return; // 공백·미지원 문자는 빈칸
 	const float atlasWidth = (float)(atlasColumns * cellWidth);
-	const float atlasHeight = (float)(((int)table.size() + atlasColumns - 1) / atlasColumns * cellHeight);
+	const float atlasHeight = (float)(((int)glyphOrder.size() + atlasColumns - 1) / atlasColumns * cellHeight);
 	glUniform4f(rectLoc, x, y, glyphWidth * pixel, glyphHeight * pixel);
 	glUniform4f(uvRectLoc,
 		(index % atlasColumns * cellWidth) / atlasWidth,
-		(index / atlasColumns * cellHeight) / atlasHeight,
-		glyphWidth / atlasWidth, glyphHeight / atlasHeight);
+		1.f - (index / atlasColumns * cellHeight) / atlasHeight,
+		glyphWidth / atlasWidth, -glyphHeight / atlasHeight);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
