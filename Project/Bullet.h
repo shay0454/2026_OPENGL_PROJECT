@@ -11,6 +11,7 @@ public:
     float speed;
     float lifetime;
     bool explosive;
+    int damage = 10;
     bool collided = false;
     bool sweepPending = false;
     glm::vec3 barrierNormal{ 0.f };
