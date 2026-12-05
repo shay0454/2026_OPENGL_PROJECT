@@ -33,8 +33,9 @@ public:
 	float radius = 0.95f;        // 충돌 반지름(XZ)
 	float moveSpeed = 1.1f;
 	float enterSpeed = 1.6f;
-	float preferredMin = 4.0f;   // 이보다 가까우면 물러남
-	float preferredMax = 6.5f;   // 이보다 멀면 다가옴
+	float preferredMin = 4.0f;   // 후퇴 거리 기준
+	float preferredMax = 6.5f;   // 접근 거리 기준
+	float distanceMargin = 0.5f; // 이동 상태 전환 여유
 	float turnRate = 55.f;       // 포탑 회전 속도(도/초)
 	float enragedTurnRate = 90.f;
 	float fireRange = 10.f;
@@ -77,6 +78,8 @@ public:
 	float getRadius() const { return radius; }
 
 private:
+	enum class MoveState { Approach, Strafe, Retreat };
+	MoveState moveState = MoveState::Strafe;
 	LowPolyTank* tank = nullptr;
 	State state = State::Inactive;
 	int hp = 0;
