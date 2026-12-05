@@ -63,8 +63,7 @@ void resetGame() {
 	bloodPools.reset();
 	tankHp = 100;
 	if (activeTank) {
-		activeTank->transform = glm::mat4(1.f);
-		activeTank->moveDirection = glm::vec3(0.f);
+		activeTank->reset();
 	}
 	if (activeBullets) activeBullets->clear();
 	if (explosionManager) explosionManager->reset();
@@ -295,7 +294,6 @@ int main() {
 	boss = new Boss(pg); // 보스는 등장 전까지 그려지지 않음
 	tank->syncTopLightPosition();
 	models.push_back(tank);
-	lightManger.add(tank->getTopLight());
 	tankSpotLight.type = LightType::Spot;
 	tankSpotLight.innerAngle = 15.f;
 	tankSpotLight.outerAngle = 22.f;
