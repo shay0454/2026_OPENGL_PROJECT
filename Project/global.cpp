@@ -1,5 +1,4 @@
-﻿#include"OpenGLInit.h"
-#include"global.h"
+﻿#include"global.h"
 
 // 기본 셋팅
 GLuint shaderProgramID = 0;
@@ -46,3 +45,21 @@ ParsingObj pg;
 TextureLoader textureLoader;
 
 Texture texture;
+
+BulletManager* bulletManager = nullptr;
+EnemyManager* enemyManager = nullptr;
+BloodPoolManager* bloodPools = nullptr;
+LowPolyTank* activeTank = nullptr;
+std::vector<Bullet>* activeBullets = nullptr;
+GameState gameState = GameState::Title;
+GameUI* gameUI = nullptr;
+Boss* boss = nullptr;
+Mesh* bossShellMesh = nullptr;
+Map* map = nullptr;
+Mesh* bulletMesh = nullptr;
+std::vector<Bullet> bullets;
+CollisionSystem* collisionSystem = nullptr;
+ExplosionManager* explosionManager = nullptr;
+Light tankSpotLight({ 0.f, 0.f, 0.f }, { 1.f, 0.9f, 0.76f }, 2.f);
+Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
+Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);

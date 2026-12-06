@@ -22,6 +22,10 @@ struct Light {
 
 uniform Material material;
 uniform bool useTexture;
+uniform bool uiMode;
+uniform vec4 uColor;
+uniform sampler2D uFontAtlas;
+uniform bool uTextured;
 
 
 uniform vec3 objectColor;
@@ -35,6 +39,10 @@ uniform int lightCount;
 
 void main ()
 {
+	if (uiMode) {
+		FragColor = vec4(uColor.rgb, uColor.a * (uTextured ? texture(uFontAtlas, vUV).a : 1.0));
+		return;
+	}
 	vec4 color;
 	vec3 normalVector = normalize(Normal);
 	if(useTexture)

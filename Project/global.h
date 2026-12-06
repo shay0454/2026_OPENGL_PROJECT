@@ -1,11 +1,21 @@
 ﻿#pragma once
-#include"OpenGLInit.h"
+#include"Graphics/OpenGLInit.h"
 #include<vector>
-#include"Model.h"
-#include"Camera.h"
-#include "LightManager.h"
-#include"ParsingObj.h"
-#include"TextureLoader.h"
+#include"Graphics/Model.h"
+#include"Graphics/Camera.h"
+#include "Graphics/LightManager.h"
+#include"Utils/ParsingObj.h"
+#include"Graphics/TextureLoader.h"
+#include "Game/BulletManager.h"
+#include "Game/EnemyManager.h"
+#include "Game/BloodPool.h"
+#include "Game/LowPolyTank.h"
+#include "Game/Bullet.h"
+#include "Collision/CollisionSystem.h"
+#include "Game/Explosion.h"
+#include "UI/GameUI.h"
+#include "Game/Boss.h"
+#include "Game/Map.h"
 
 // 기본 셋팅
 extern GLuint shaderProgramID ;
@@ -45,11 +55,30 @@ extern GLuint axisVAO;
 extern GLuint axisVBO;
 
 // 매쉬와 모델
-extern std::vector<class Mesh*> meshes;
-extern std::vector<class Model*> models;
+extern std::vector<Mesh*> meshes;
+extern std::vector<Model*> models;
 
 // 텍스처 로더
 extern ParsingObj pg;
 extern TextureLoader textureLoader;
 
 extern Texture texture;
+
+extern BulletManager* bulletManager;
+
+extern EnemyManager* enemyManager;
+extern BloodPoolManager* bloodPools;
+extern LowPolyTank* activeTank;
+extern std::vector<Bullet>* activeBullets;
+extern GameState gameState;
+extern GameUI* gameUI;
+extern Boss* boss;
+extern Mesh* bossShellMesh;
+extern Map* map;
+extern Mesh* bulletMesh;
+extern std::vector<Bullet> bullets;
+extern CollisionSystem* collisionSystem;
+extern ExplosionManager* explosionManager;
+extern Light tankSpotLight;
+extern Light muzzleFlash;
+extern Light explosionLight;
