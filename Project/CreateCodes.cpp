@@ -1,4 +1,36 @@
 ﻿#include"CreateCodes.h"
+#include "GameUI.h"
+#include "EnemyManager.h"
+#include "LowPolyTank.h"
+#include "Boss.h"
+#include "WeaponManager.h"
+
+HudInfo createHudInfo(int hp, const EnemyManager& enemies, const LowPolyTank& tank,
+    const Boss& boss, const WeaponManager& weapons) {
+    HudInfo hud;
+    hud.hp = hp;
+    hud.maxHp = 100;
+    hud.score = enemies.score;
+    hud.wave = enemies.waveNumber();
+    hud.totalWaves = enemies.totalWaves();
+    hud.enemies = enemies.remainingInWave();
+    hud.waveBreak = !enemies.waveRunning && !enemies.allWavesCleared;
+    hud.nextWave = enemies.currentWave + 2;
+    hud.breakTimeLeft = enemies.breakTimer;
+    hud.weapon = static_cast<int>(tank.getWeapon());
+    hud.automaticAmmo = weapons.getAutomaticAmmo();
+    hud.cannonAmmo = weapons.getCannonAmmo();
+    hud.bossActive = boss.isAlive() || boss.getState() == Boss::State::Dying;
+    hud.bossHp = boss.getHp();
+    hud.bossMaxHp = boss.maxHp;
+    hud.bossEnraged = boss.isEnraged();
+    int fbW = 1, fbH = 1;
+    glfwGetFramebufferSize(window, &fbW, &fbH);
+    float aspect = fbH > 0 ? static_cast<float>(fbW) / fbH : 1.f;
+    hud.viewProjection = curCamera->getProjection(aspect) * curCamera->getView();
+    return hud;
+}
+
 // Robot 관절 파츠(몸통·머리·팔·다리·코)를 robot에 채운다.
 // createRobot()과 적(createEnemy) 둘 다 사용
 bool buildRobotParts(Robot* robot) {

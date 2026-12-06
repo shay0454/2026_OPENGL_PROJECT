@@ -1,49 +1,9 @@
-﻿#include "UIRenderer.h"
+#include "UIRenderer.h"
+#include "global.h"
 #include <cctype>
 #include "stb_image.h"
 
 namespace {
-	const char* UI_VERTEX_SHADER = R"(
-#version 330 core
-layout(location = 0) in vec2 aPos;
-uniform mat4 uProjection;
-uniform vec4 uRect; // x, y, w, h (pixels)
-uniform vec4 uUVRect;
-out vec2 vUV;
-void main() {
-	vec2 p = uRect.xy + aPos * uRect.zw;
-	gl_Position = uProjection * vec4(p, 0.0, 1.0);
-	vUV = uUVRect.xy + aPos * uUVRect.zw;
-}
-)";
-
-	const char* UI_FRAGMENT_SHADER = R"(
-#version 330 core
-uniform vec4 uColor;
-uniform sampler2D uFontAtlas;
-uniform bool uTextured;
-in vec2 vUV;
-out vec4 FragColor;
-void main() {
-	FragColor = vec4(uColor.rgb, uColor.a * (uTextured ? texture(uFontAtlas, vUV).a : 1.0));
-}
-)";
-
-	GLuint compileShader(GLenum type, const char* source) {
-		GLuint shader = glCreateShader(type);
-		glShaderSource(shader, 1, &source, nullptr);
-		glCompileShader(shader);
-
-		GLint ok = 0;
-		glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-		if (!ok) {
-			char log[512];
-			glGetShaderInfoLog(shader, 512, nullptr, log);
-			std::cerr << "[UI] shader compile error: " << log << "\n";
-		}
-		return shader;
-	}
-
 	// PNG의 6x8 칸 순서. ASCII 문자 순서로 배치했다.
 	const std::string glyphOrder = "!+-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -58,29 +18,12 @@ UIRenderer::~UIRenderer() {
 	if (fontAtlas) glDeleteTextures(1, &fontAtlas);
 	if (vbo) glDeleteBuffers(1, &vbo);
 	if (vao) glDeleteVertexArrays(1, &vao);
-	if (program) glDeleteProgram(program);
 }
 
 bool UIRenderer::init() {
-	GLuint vs = compileShader(GL_VERTEX_SHADER, UI_VERTEX_SHADER);
-	GLuint fs = compileShader(GL_FRAGMENT_SHADER, UI_FRAGMENT_SHADER);
-
-	program = glCreateProgram();
-	glAttachShader(program, vs);
-	glAttachShader(program, fs);
-	glLinkProgram(program);
-	glDeleteShader(vs);
-	glDeleteShader(fs);
-
-	GLint ok = 0;
-	glGetProgramiv(program, GL_LINK_STATUS, &ok);
-	if (!ok) {
-		char log[512];
-		glGetProgramInfoLog(program, 512, nullptr, log);
-		std::cerr << "[UI] program link error: " << log << "\n";
-		return false;
-	}
-
+	program = shaderProgramID;
+	if (!program) return false;
+	uiModeLoc = glGetUniformLocation(program, "uiMode");
 	projectionLoc = glGetUniformLocation(program, "uProjection");
 	rectLoc = glGetUniformLocation(program, "uRect");
 	colorLoc = glGetUniformLocation(program, "uColor");
@@ -141,6 +84,7 @@ void UIRenderer::begin(int framebufferWidth, int framebufferHeight) {
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 	glUseProgram(program);
+	glUniform1i(uiModeLoc, GL_TRUE);
 	glUniform1i(texturedLoc, GL_FALSE);
 	glm::mat4 projection = glm::ortho(0.f, (float)width, (float)height, 0.f, -1.f, 1.f);
 	glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
@@ -148,6 +92,8 @@ void UIRenderer::begin(int framebufferWidth, int framebufferHeight) {
 }
 
 void UIRenderer::end() {
+	if (!ready) return;
+	glUniform1i(uiModeLoc, GL_FALSE);
 	glBindVertexArray(0);
 	glEnable(GL_DEPTH_TEST);
 	glUseProgram(0);

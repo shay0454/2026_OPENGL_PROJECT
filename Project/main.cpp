@@ -17,6 +17,7 @@
 #include"GameUI.h"
 #include"PlayerHitFeedback.h"
 #include"Boss.h"
+#include"CreateCodes.h"
 #include"WeaponManager.h"
 #include"BulletManager.h"
 
@@ -208,6 +209,14 @@ void update(float deltaTime) {
 
 	weaponManager->update(deltaTime, glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS);
 }
+void drawGame(float deltaTime) {
+	drawScene();
+	boss->drawShells(*bossShellMesh);
+	HudInfo hud = createHudInfo(tankHp, *enemyManager, *activeTank, *boss, *weaponManager);
+	gameUI->update(deltaTime, tankHp);
+	gameUI->draw(gameState, hud);
+}
+
 void cleanupCameras() {
 	for (CameraManager* camera : cameras) delete camera;
 	cameras.clear();
@@ -318,35 +327,7 @@ int main() {
 		curCamera->cameraPosition = curCamera->cameraTarget + cameraOffset;
 
 		UpdateBuffer();
-		drawScene();
-		boss->drawShells(*bossShellMesh);
-
-		// UI는 3D 장면 위에 마지막으로 그린다
-		HudInfo hud;
-		hud.hp = tankHp;
-		hud.maxHp = 100;
-		hud.score = enemyManager->score;
-		hud.wave = enemyManager->waveNumber();
-		hud.totalWaves = enemyManager->totalWaves();
-		hud.enemies = enemyManager->remainingInWave();
-		hud.waveBreak = !enemyManager->waveRunning && !enemyManager->allWavesCleared;
-		hud.nextWave = enemyManager->currentWave + 2;
-		hud.breakTimeLeft = enemyManager->breakTimer;
-		hud.weapon = static_cast<int>(tank->getWeapon());
-		hud.automaticAmmo = weaponManager->getAutomaticAmmo();
-		hud.cannonAmmo = weaponManager->getCannonAmmo();
-		hud.bossActive = boss->isAlive() || boss->getState() == Boss::State::Dying;
-		hud.bossHp = boss->getHp();
-		hud.bossMaxHp = boss->maxHp;
-		hud.bossEnraged = boss->isEnraged();
-		{
-			int fbW = 1, fbH = 1;
-			glfwGetFramebufferSize(window, &fbW, &fbH);
-			float aspect = fbH > 0 ? static_cast<float>(fbW) / fbH : 1.f;
-			hud.viewProjection = curCamera->getProjection(aspect) * curCamera->getView();
-		}
-		gameUI->update(deltaTime, tankHp);
-		gameUI->draw(gameState, hud);
+		drawGame(deltaTime);
 
 		glfwSwapBuffers(window);
 		glfwPollEvents();

@@ -4,7 +4,7 @@
 
 // 화면 위에 2D 사각형·글자를 그리는 렌더러
 // - 직교 투영(픽셀 좌표, 왼쪽 위가 (0,0))
-// - 조명 없는 전용 셰이더 사용 → 장면 밝기와 상관없이 항상 같은 색
+// - 공용 셰이더의 UI 모드로 조명 영향을 받지 않는다
 // - 5x7 글자가 담긴 PNG 텍스처 아틀라스에서 필요한 글자를 그린다
 class UIRenderer {
 public:
@@ -34,6 +34,7 @@ private:
 	GLuint vao = 0;
 	GLuint vbo = 0;
 	GLuint fontAtlas = 0;
+	GLint uiModeLoc = -1;
 	GLint projectionLoc = -1;
 	GLint rectLoc = -1;
 	GLint colorLoc = -1;
