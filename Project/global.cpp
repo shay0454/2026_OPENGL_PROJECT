@@ -46,3 +46,5 @@ ParsingObj pg;
 TextureLoader textureLoader;
 
 Texture texture;
+
+BulletManager* bulletManager = nullptr;

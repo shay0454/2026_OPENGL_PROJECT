@@ -17,6 +17,8 @@
 #include"GameUI.h"
 #include"PlayerHitFeedback.h"
 #include"Boss.h"
+#include"WeaponManager.h"
+#include"BulletManager.h"
 
 EnemyManager* enemyManager = nullptr;
 BloodPoolManager* bloodPools = nullptr;
@@ -35,48 +37,21 @@ Mesh* bossShellMesh = nullptr;
 bool bossSpawned = false;
 float victoryDelay = 0.f; // 보스 처치 후 결과 화면까지 잠깐 기다림
 
-struct FireState {
-	float singleCooldown = 0.f;
-	float automaticCooldown = 0.f;
-	float cannonCooldown = 0.f;
-	float flashTime = 0.f;
-	bool wasFiring = false;
-	const int maxAutomaticAmmo = 200;
-	const int maxCannonAmmo = 10;
-	const int automaticAmmoRefill = 50;
-	const int cannonAmmoRefill = 5;
-	int automaticAmmo = 0;
-	int cannonAmmo = 0;
-	const float bulletSpeed = 28.f;
-	const float bulletLifetime = 2.f;
-	const float automaticInterval = 60.f / 800.f;
-	const float singleInterval = 0.3f;
-	const float cannonInterval = 1.f;
-	const float flashDuration = 0.08f;
-};
-
 Map* map = nullptr;
 Mesh* bulletMesh = nullptr;
 std::vector<Bullet> bullets;
 CollisionSystem* collisionSystem = nullptr;
 ExplosionManager* explosionManager = nullptr;
-FireState fire;
+WeaponManager* weaponManager = nullptr;
 Light tankSpotLight({ 0.f, 0.f, 0.f }, { 1.f, 0.9f, 0.76f }, 2.f);
 Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
 Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);
 float explosionTime = 0.f;
 const float explosionDuration = 0.35f;
-const float explosionRadius = 1.5f;
 
 void resetGame() {
 	enemyManager->reset();
-	fire.automaticAmmo = 0;
-	fire.cannonAmmo = 0;
-	fire.singleCooldown = 0.f;
-	fire.automaticCooldown = 0.f;
-	fire.cannonCooldown = 0.f;
-	fire.flashTime = 0.f;
-	fire.wasFiring = false;
+	weaponManager->reset();
 	bloodPools->reset();
 	tankHp = 100;
 	if (activeTank) {
@@ -120,8 +95,7 @@ void callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 		// [디버그] 전투 중 B: 웨이브를 건너뛰고 바로 보스전 (발표 시연용)
 		else if (key == GLFW_KEY_B && gameState == GameState::Playing && !bossSpawned) {
 			enemyManager->debugSkipToBoss();
-			fire.automaticAmmo = glm::max(fire.automaticAmmo, fire.automaticAmmoRefill);
-			fire.cannonAmmo = glm::max(fire.cannonAmmo, fire.cannonAmmoRefill);
+			weaponManager->prepareBossDebug();
 		}
 		else if (key == GLFW_KEY_F3) {
 			showCollisionDebug = !showCollisionDebug;
@@ -137,9 +111,9 @@ void inputProcess(float deltaTime) {
 		static_cast<float>(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) - static_cast<float>(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
 	};
 	// 무기 전환
-	if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::SingleShot);
-	if (fire.automaticAmmo > 0 && glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Automatic);
-	if (fire.cannonAmmo > 0 && glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) tank.setWeapon(LowPolyTank::Weapon::Cannon);
+	if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) weaponManager->selectWeapon(LowPolyTank::Weapon::SingleShot);
+	if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) weaponManager->selectWeapon(LowPolyTank::Weapon::Automatic);
+	if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) weaponManager->selectWeapon(LowPolyTank::Weapon::Cannon);
 }
 
 void aimTankAtMouse(LowPolyTank& tank) {
@@ -175,36 +149,20 @@ void update(float deltaTime) {
     glm::vec3 previousTankPosition(tank.transform[3]);
     tank.update(deltaTime);
     hitFeedback.update(deltaTime, tank); // 넉백 이동도 아래 충돌 보정을 거친다
-    for (Bullet& bullet : bullets) bullet.update(deltaTime);
+    bulletManager->update(deltaTime);
     enemyManager->update(deltaTime, glm::vec3(tank.transform[3]), tank.getCollider().radius);
 
     // 이동 후 충돌 검사와 위치 보정을 한 번에 수행한다.
     int damage = collisionSystem->update(previousTankPosition);
     explosionManager->update(deltaTime);
     explosionTime = glm::max(0.f, explosionTime - deltaTime);
-    for (size_t i = 0; i < bullets.size();) {
-        if (bullets[i].collided || bullets[i].isExpired()) {
-            if (bullets[i].explosive && bullets[i].collided) {
-                collisionSystem->damageExplosion(bullets[i].position, explosionRadius, 35);
-                explosionManager->spawn(bullets[i].position, explosionDuration, explosionRadius);
-                // 배리어에 맞았을 때만 조명을 벽 표면 바깥으로 조금 옮긴다.
-                explosionLight.position = bullets[i].position + bullets[i].barrierNormal * 0.15f;
-                explosionLight.position.x = glm::clamp(explosionLight.position.x, -Map::totalWidth * 0.5f, Map::totalWidth * 0.5f);
-                explosionLight.position.z = glm::clamp(explosionLight.position.z, -Map::totalDepth * 0.5f, Map::totalDepth * 0.5f);
-                explosionTime = explosionDuration;
-            }
-            bullets.erase(bullets.begin() + i);
-        }
-        else ++i;
-    }
+    bulletManager->processImpacts(*collisionSystem, *explosionManager, explosionLight, explosionTime, explosionDuration);
     explosionLight.intensity = 10.f * explosionTime / explosionDuration;
     for (const glm::vec3& pos : enemyManager->takeKilledPositions()) bloodPools->spawn(pos);
     bloodPools->update(deltaTime);
     int waveBonus = 0;
     if (int clearedWave = enemyManager->takeClearedWave(&waveBonus)) {
-        fire.automaticAmmo = glm::min(fire.maxAutomaticAmmo, fire.automaticAmmo + fire.automaticAmmoRefill);
-        if (clearedWave >= 3)
-            fire.cannonAmmo = glm::min(fire.maxCannonAmmo, fire.cannonAmmo + fire.cannonAmmoRefill);
+        weaponManager->refillForWave(clearedWave);
         gameUI->onWaveCleared(clearedWave, waveBonus);
     }
     glm::vec3 tankPos(tank.transform[3]);
@@ -248,44 +206,7 @@ void update(float deltaTime) {
 	tankSpotLight.position = tank.getTopLightPosition();
 	tankSpotLight.direction = glm::normalize(turretDirection + glm::vec3(0.f, -0.22f, 0.f));
 
-	fire.flashTime = glm::max(0.f, fire.flashTime - deltaTime);
-	bool firing = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-	bool automatic = tank.getWeapon() == LowPolyTank::Weapon::Automatic;
-	bool cannon = tank.getWeapon() == LowPolyTank::Weapon::Cannon;
-	fire.singleCooldown = glm::max(0.f, fire.singleCooldown - deltaTime);
-	fire.cannonCooldown = glm::max(0.f, fire.cannonCooldown - deltaTime);
-	fire.automaticCooldown -= deltaTime;
-	if (!firing || !automatic || !fire.wasFiring)
-		fire.automaticCooldown = glm::max(0.f, fire.automaticCooldown);
-
-	// 단발은 클릭 시 한 발, 기관총은 누르는 동안 일정 간격으로 발사한다.
-	while (firing && (automatic ? fire.automaticCooldown <= 0.f :
-		!fire.wasFiring && (cannon ? fire.cannonCooldown <= 0.f : fire.singleCooldown <= 0.f))) {
-		if ((automatic && fire.automaticAmmo <= 0) || (cannon && fire.cannonAmmo <= 0)) {
-			fire.automaticCooldown = glm::max(0.f, fire.automaticCooldown);
-			break;
-		}
-		glm::vec3 muzzlePosition = tank.getMuzzlePosition();
-		float elapsed = automatic ? -fire.automaticCooldown : 0.f;
-		float lifetime = fire.bulletLifetime;
-		glm::vec3 bulletPosition = muzzlePosition + turretDirection * fire.bulletSpeed * glm::min(elapsed, lifetime);
-		bullets.emplace_back(bulletPosition, turretDirection, fire.bulletSpeed, lifetime - elapsed, cannon);
-		bullets.back().damage = automatic ? 10 : 20;
-		if (automatic) fire.automaticAmmo--;
-		if (cannon) fire.cannonAmmo--;
-		bullets.back().previousPosition = muzzlePosition;
-		bullets.back().sweepPending = true;
-		muzzleFlash.position = muzzlePosition + turretDirection * 0.03f + glm::vec3(0.f, 0.02f, 0.f);
-		fire.flashTime = fire.flashDuration;
-		if (!automatic) {
-			if (cannon) fire.cannonCooldown = fire.cannonInterval;
-			else fire.singleCooldown = fire.singleInterval;
-			break;
-		}
-		fire.automaticCooldown += fire.automaticInterval;
-	}
-	fire.wasFiring = firing;
-	muzzleFlash.intensity = 3.f * fire.flashTime / fire.flashDuration;
+	weaponManager->update(deltaTime, glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS);
 }
 void cleanupCameras() {
 	for (CameraManager* camera : cameras) delete camera;
@@ -349,6 +270,10 @@ int main() {
 	bossShellMesh->color = { 1.f, 0.3f, 0.1f };
 	lightManger.add(muzzleFlash);
 	lightManger.add(explosionLight);
+	BulletManager localBulletManager(bullets, *bulletMesh);
+	bulletManager = &localBulletManager;
+	WeaponManager localWeaponManager(*tank, bullets, muzzleFlash);
+	weaponManager = &localWeaponManager;
 
 
 	// 바닥 뒤에 등록하여 반투명 피웅덩이를 바닥 위에 그림
@@ -408,8 +333,8 @@ int main() {
 		hud.nextWave = enemyManager->currentWave + 2;
 		hud.breakTimeLeft = enemyManager->breakTimer;
 		hud.weapon = static_cast<int>(tank->getWeapon());
-		hud.automaticAmmo = fire.automaticAmmo;
-		hud.cannonAmmo = fire.cannonAmmo;
+		hud.automaticAmmo = weaponManager->getAutomaticAmmo();
+		hud.cannonAmmo = weaponManager->getCannonAmmo();
 		hud.bossActive = boss->isAlive() || boss->getState() == Boss::State::Dying;
 		hud.bossHp = boss->getHp();
 		hud.bossMaxHp = boss->maxHp;

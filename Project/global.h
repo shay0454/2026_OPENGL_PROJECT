@@ -53,3 +53,6 @@ extern ParsingObj pg;
 extern TextureLoader textureLoader;
 
 extern Texture texture;
+
+class BulletManager;
+extern BulletManager* bulletManager;

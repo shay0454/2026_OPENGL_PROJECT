@@ -2,6 +2,7 @@
 #include "OpenGLShaderInit.h"
 #include "Map.h"
 #include "Bullet.h"
+#include "BulletManager.h"
 #include "Explosion.h"
 #include "CollisionSystem.h"
 
@@ -87,9 +88,7 @@ void drawScene() {
 	}
 
 	map->drawBarriers();
-	for (Bullet& bullet : bullets) {
-		bullet.draw(*bulletMesh);
-	}
+	bulletManager->draw();
 	explosionManager->draw();
 	if (showCollisionDebug) collisionSystem->drawDebug();
 

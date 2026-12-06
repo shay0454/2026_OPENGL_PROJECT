@@ -27,6 +27,8 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="WeaponManager.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="BulletManager.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="OpenGLInit.cpp">
       <Filter>소스 파일\OpenGL</Filter>
     </ClCompile>
@@ -92,6 +94,8 @@
     <ClInclude Include="OpenGLShaderInit.h">
       <Filter>헤더 파일\OpenGL</Filter>
     </ClInclude>
+    <ClInclude Include="WeaponManager.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="BulletManager.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="OpenGLInit.h">
       <Filter>헤더 파일\OpenGL</Filter>
     </ClInclude>

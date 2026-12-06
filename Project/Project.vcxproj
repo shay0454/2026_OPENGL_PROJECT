@@ -134,6 +134,8 @@ glfw3.lib
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="WeaponManager.cpp" />
+    <ClCompile Include="BulletManager.cpp" />
     <ClCompile Include="CreateCodes.cpp" />
     <ClCompile Include="BloodPool.cpp" />
     <ClCompile Include="Boss.cpp" />
@@ -166,6 +168,8 @@ glfw3.lib
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="WeaponManager.h" />
+    <ClInclude Include="BulletManager.h" />
     <ClInclude Include="Bullet.h" />
     <ClInclude Include="Camera.h" />
     <ClCompile Include="Collision.cpp" />
