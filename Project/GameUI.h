@@ -17,6 +17,8 @@ struct HudInfo {
 	int nextWave = 1;           // 휴식 후 시작할 웨이브
 	float breakTimeLeft = 0.f;  // 다음 웨이브까지 남은 시간
 	int weapon = 0;        // 0 기본, 1 미니건, 2 대포
+	int automaticAmmo = 0;
+	int cannonAmmo = 0;
 	glm::mat4 viewProjection{ 1.f }; // 피해 숫자를 월드 위치에 띄우기 위한 카메라 행렬
 
 	// 보스
@@ -66,7 +68,7 @@ private:
 	void drawDamagePopups(const HudInfo& info);
 	void drawBossBar(const HudInfo& info);
 	void drawBanners(const HudInfo& info);
-	void drawWeaponSlots(int weapon);
+	void drawWeaponSlots(const HudInfo& info);
 	void drawTitle();
 	void drawResult(bool victory, const HudInfo& info);
 	bool blink(float period = 1.f) const;

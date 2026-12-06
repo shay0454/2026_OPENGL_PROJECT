@@ -128,7 +128,7 @@ void GameUI::drawHud(const HudInfo& info) {
 
 	if (info.bossActive) drawBossBar(info);
 	drawBanners(info);
-	drawWeaponSlots(info.weapon);
+	drawWeaponSlots(info);
 }
 
 void GameUI::drawBossBar(const HudInfo& info) {
@@ -225,7 +225,7 @@ void GameUI::drawHpBar(const HudInfo& info) {
 	}
 }
 
-void GameUI::drawWeaponSlots(int weapon) {
+void GameUI::drawWeaponSlots(const HudInfo& info) {
 	const char* names[3] = { "GUN", "MINI", "CANNON" };
 	float slotW = 84.f, slotH = 56.f, gap = 10.f;
 	float totalW = 3.f * slotW + 2.f * gap;
@@ -234,12 +234,14 @@ void GameUI::drawWeaponSlots(int weapon) {
 
 	for (int i = 0; i < 3; ++i) {
 		float x = x0 + i * (slotW + gap);
-		bool selected = (i == weapon);
+		bool selected = (i == info.weapon);
 
 		ui.rect(x, y, slotW, slotH, selected ? glm::vec4(0.25f, 0.2f, 0.05f, 0.85f) : PANEL);
 		ui.rectOutline(x, y, slotW, slotH, selected ? 3.f : 1.f, selected ? GOLD : withAlpha(GRAY, 0.6f));
 		ui.text(std::to_string(i + 1), x + 6.f, y + 6.f, 2.f, selected ? GOLD : GRAY);
-		ui.textCentered(names[i], x + slotW * 0.5f, y + 30.f, 2.f, selected ? WHITE : GRAY);
+		ui.textCentered(names[i], x + slotW * 0.5f, y + 23.f, 2.f, selected ? WHITE : GRAY);
+		std::string ammo = i == 0 ? "INF" : std::to_string(i == 1 ? info.automaticAmmo : info.cannonAmmo);
+		ui.textCentered(ammo, x + slotW * 0.5f, y + 41.f, 1.f, selected ? WHITE : GRAY);
 	}
 }
 
