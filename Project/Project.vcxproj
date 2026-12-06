@@ -103,7 +103,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>GLEW_STATIC</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>D:\05_Install\glm;D:\05_Install\glfw-3.5.1.bin.WIN64\include\GLFW;D:\05_Install\glew-2.3.1\include\GL;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>D:\05_Install\glm;D:\05_Install\glfw-3.5.1.bin.WIN64\include\GLFW;D:\05_Install\glew-2.3.1\include\GL;D:\05_Install\glew-2.3.1\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -122,7 +122,7 @@ glfw3.lib
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>GLEW_STATIC</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>D:\05_Install\glm;D:\05_Install\glfw-3.5.1.bin.WIN64\include\GLFW;D:\05_Install\glew-2.3.1\include\GL;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>D:\05_Install\glm;D:\05_Install\glfw-3.5.1.bin.WIN64\include\GLFW;D:\05_Install\glew-2.3.1\include\GL;D:\05_Install\glew-2.3.1\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -134,78 +134,78 @@ glfw3.lib
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="GameSetup.cpp" />
-    <ClCompile Include="WeaponManager.cpp" />
-    <ClCompile Include="BulletManager.cpp" />
-    <ClCompile Include="CreateCodes.cpp" />
-    <ClCompile Include="BloodPool.cpp" />
-    <ClCompile Include="Boss.cpp" />
-    <ClCompile Include="Enemy.cpp" />
-    <ClCompile Include="GameUI.cpp" />
-    <ClCompile Include="EnemyManager.cpp" />
+    <ClCompile Include="Game\GameSetup.cpp" />
+    <ClCompile Include="Game\WeaponManager.cpp" />
+    <ClCompile Include="Game\BulletManager.cpp" />
+    <ClCompile Include="Game\CreateCodes.cpp" />
+    <ClCompile Include="Game\BloodPool.cpp" />
+    <ClCompile Include="Game\Boss.cpp" />
+    <ClCompile Include="Game\Enemy.cpp" />
+    <ClCompile Include="UI\GameUI.cpp" />
+    <ClCompile Include="Game\EnemyManager.cpp" />
     <ClCompile Include="global.cpp" />
-    <ClCompile Include="LightManager.cpp" />
-    <ClCompile Include="Mesh.cpp" />
-    <ClCompile Include="Model.cpp" />
-    <ClCompile Include="OpenGLInit.cpp">
+    <ClCompile Include="Graphics\LightManager.cpp" />
+    <ClCompile Include="Graphics\Mesh.cpp" />
+    <ClCompile Include="Graphics\Model.cpp" />
+    <ClCompile Include="Graphics\OpenGLInit.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClCompile>
-    <ClCompile Include="OpenGLShaderInit.cpp">
+    <ClCompile Include="Graphics\OpenGLShaderInit.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClCompile>
-    <ClCompile Include="Random.cpp" />
-    <ClCompile Include="ParsingObj.cpp" />
-    <ClCompile Include="PlayerHitFeedback.cpp" />
-    <ClCompile Include="UIRenderer.cpp" />
+    <ClCompile Include="Utils\Random.cpp" />
+    <ClCompile Include="Utils\ParsingObj.cpp" />
+    <ClCompile Include="Game\PlayerHitFeedback.cpp" />
+    <ClCompile Include="UI\UIRenderer.cpp" />
     <ClCompile Include="main.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClCompile>
-    <ClCompile Include="TextureLoader.cpp">
+    <ClCompile Include="Graphics\TextureLoader.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="GameSetup.h" />
-    <ClInclude Include="WeaponManager.h" />
-    <ClInclude Include="BulletManager.h" />
-    <ClInclude Include="Bullet.h" />
-    <ClInclude Include="Camera.h" />
-    <ClCompile Include="Collision.cpp" />
-    <ClCompile Include="CollisionSystem.cpp" />
-    <ClInclude Include="Collision.h" />
-    <ClInclude Include="CollisionSystem.h" />
-    <ClInclude Include="Collider.h" />
-    <ClInclude Include="CreateCodes.h" />
-    <ClInclude Include="BloodPool.h" />
-    <ClInclude Include="Boss.h" />
-    <ClInclude Include="Explosion.h" />
-    <ClInclude Include="GameUI.h" />
-    <ClInclude Include="Enemy.h" />
-    <ClInclude Include="EnemyManager.h" />
+    <ClInclude Include="Game\GameSetup.h" />
+    <ClInclude Include="Game\WeaponManager.h" />
+    <ClInclude Include="Game\BulletManager.h" />
+    <ClInclude Include="Game\Bullet.h" />
+    <ClInclude Include="Graphics\Camera.h" />
+    <ClCompile Include="Collision\Collision.cpp" />
+    <ClCompile Include="Collision\CollisionSystem.cpp" />
+    <ClInclude Include="Collision\Collision.h" />
+    <ClInclude Include="Collision\CollisionSystem.h" />
+    <ClInclude Include="Collision\Collider.h" />
+    <ClInclude Include="Game\CreateCodes.h" />
+    <ClInclude Include="Game\BloodPool.h" />
+    <ClInclude Include="Game\Boss.h" />
+    <ClInclude Include="Game\Explosion.h" />
+    <ClInclude Include="UI\GameUI.h" />
+    <ClInclude Include="Game\Enemy.h" />
+    <ClInclude Include="Game\EnemyManager.h" />
     <ClInclude Include="global.h" />
-    <ClInclude Include="Light.h" />
-    <ClInclude Include="LightManager.h" />
-    <ClInclude Include="LowPolyTank.h" />
-    <ClInclude Include="Map.h" />
-    <ClInclude Include="Mesh.h" />
-    <ClInclude Include="Model.h" />
-    <ClInclude Include="OpenGLInit.h" />
-    <ClInclude Include="OpenGLShaderInit.h">
+    <ClInclude Include="Graphics\Light.h" />
+    <ClInclude Include="Graphics\LightManager.h" />
+    <ClInclude Include="Game\LowPolyTank.h" />
+    <ClInclude Include="Game\Map.h" />
+    <ClInclude Include="Graphics\Mesh.h" />
+    <ClInclude Include="Graphics\Model.h" />
+    <ClInclude Include="Graphics\OpenGLInit.h" />
+    <ClInclude Include="Graphics\OpenGLShaderInit.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
     </ClInclude>
-    <ClInclude Include="ParsingObj.h" />
-    <ClInclude Include="PlayerHitFeedback.h" />
-    <ClInclude Include="Random.h" />
-    <ClInclude Include="stb_image.h" />
-    <ClInclude Include="TextureLoader.h" />
-    <ClInclude Include="UIRenderer.h" />
-    <ClInclude Include="Texture.h" />
-    <ClInclude Include="Vertex.h" />
+    <ClInclude Include="Utils\ParsingObj.h" />
+    <ClInclude Include="Game\PlayerHitFeedback.h" />
+    <ClInclude Include="Utils\Random.h" />
+    <ClInclude Include="Utils\stb_image.h" />
+    <ClInclude Include="Graphics\TextureLoader.h" />
+    <ClInclude Include="UI\UIRenderer.h" />
+    <ClInclude Include="Graphics\Texture.h" />
+    <ClInclude Include="Graphics\Vertex.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
