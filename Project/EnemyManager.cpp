@@ -1,5 +1,17 @@
 #include "EnemyManager.h"
 #include "Random.h"
+#include "global.h"
+#include <algorithm>
+
+EnemyManager::~EnemyManager() { release(); }
+
+void EnemyManager::release() {
+	for (Enemy* enemy : pool) {
+		models.erase(std::remove(models.begin(), models.end(), enemy), models.end());
+		delete enemy;
+	}
+	pool.clear();
+}
 
 void EnemyManager::init(int poolSize, float mapWidth, float mapDepth) {
 	// 웨이브별 난이도: {적 수, 속도, HP, 스폰 간격, 출입구 수}

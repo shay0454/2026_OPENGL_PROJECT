@@ -54,6 +54,13 @@ void main() {
 	constexpr int cellHeight = 8;
 }
 
+UIRenderer::~UIRenderer() {
+	if (fontAtlas) glDeleteTextures(1, &fontAtlas);
+	if (vbo) glDeleteBuffers(1, &vbo);
+	if (vao) glDeleteVertexArrays(1, &vao);
+	if (program) glDeleteProgram(program);
+}
+
 bool UIRenderer::init() {
 	GLuint vs = compileShader(GL_VERTEX_SHADER, UI_VERTEX_SHADER);
 	GLuint fs = compileShader(GL_FRAGMENT_SHADER, UI_FRAGMENT_SHADER);

@@ -8,6 +8,10 @@
 // - 5x7 글자가 담긴 PNG 텍스처 아틀라스에서 필요한 글자를 그린다
 class UIRenderer {
 public:
+	UIRenderer() = default;
+	~UIRenderer();
+	UIRenderer(const UIRenderer&) = delete;
+	UIRenderer& operator=(const UIRenderer&) = delete;
 	int width = 0;   // 현재 프레임버퍼 크기
 	int height = 0;
 

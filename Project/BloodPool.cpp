@@ -2,6 +2,17 @@
 #include "global.h"
 #include "Random.h"
 #include <cmath>
+#include <algorithm>
+
+BloodPoolManager::~BloodPoolManager() { release(); }
+
+void BloodPoolManager::release() {
+	for (BloodPoolMesh* pool : pools) {
+		meshes.erase(std::remove(meshes.begin(), meshes.end(), pool), meshes.end());
+		delete pool;
+	}
+	pools.clear();
+}
 
 // 반지름 1, XZ 평면, 위(+Y)를 향하는 원판 (중심 + 테두리 삼각형 부채꼴)
 void BloodPoolManager::makeDisc(int segments, std::vector<Vertex>& vertices, std::vector<Arr3>& indices) {

@@ -234,6 +234,12 @@ public:
 
 
 	Robot() : Model(std::vector<Mesh*>{}), root(nullptr) {}
+	~Robot() override {
+		for (auto& part : parts) delete part.second;
+		for (Mesh* mesh : meshes) delete mesh;
+	}
+	Robot(const Robot&) = delete;
+	Robot& operator=(const Robot&) = delete;
 public:
 	Node* getJoint(std::string name) {
 		return parts.at(name);

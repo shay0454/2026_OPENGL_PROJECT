@@ -1,8 +1,10 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include "ParsingObj.h"
 #include "LightManager.h"
+#include "global.h"
 
 extern LightManager lightManger;
 
@@ -14,6 +16,7 @@ struct MapBoundary {
 // 플레이 공간 바깥에 1칸 두께의 배리어를 배치한다.
 class Map {
 private:
+	Mesh* floor = nullptr;
 	Mesh* barrier = nullptr;
 	Mesh* cornerLightMesh = nullptr;
 	std::vector<Light> cornerLights;
@@ -27,7 +30,13 @@ public:
 	static const int totalWidth = width + barrierSize * 2;
 	static const int totalDepth = depth + barrierSize * 2;
 
-	explicit Map(ParsingObj& loader) {
+	Map(ParsingObj& loader) {
+		floor = loader.loadMeshlFromObj("assets/models/primitives/plane.obj");
+		if (!floor) return;
+		floor->scale(glm::vec3(totalWidth, 1.f, totalDepth));
+		floor->color = { 0.776f, 0.710f, 0.541f };
+		meshes.push_back(floor);
+
 		barrier = loader.loadMeshlFromObj("assets/models/primitives/barrier.obj");
 		if (!barrier) return;
 		barrier->color = { 0.42f, 0.40f, 0.36f };
@@ -81,13 +90,15 @@ public:
 
 	~Map() {
 		for (Light& light : cornerLights) lightManger.remove(light);
+		meshes.erase(std::remove(meshes.begin(), meshes.end(), floor), meshes.end());
+		delete floor;
 		delete cornerLightMesh;
 		delete barrier;
 	}
 	Map(const Map&) = delete;
 	Map& operator=(const Map&) = delete;
 
-	bool isReady() const { return barrier != nullptr && cornerLightMesh != nullptr; }
+	bool isReady() const { return floor != nullptr && barrier != nullptr && cornerLightMesh != nullptr; }
 	const Collider& getBarrierCollider() const { return barrier->collider; }
 	const std::vector<glm::vec3>& getBarrierPositions() const { return barrierPositions; }
 	const std::vector<MapBoundary>& getBoundaries() const { return boundaries; }

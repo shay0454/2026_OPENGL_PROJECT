@@ -13,6 +13,8 @@ CollisionSystem::CollisionSystem(const Map& map, LowPolyTank& tank, EnemyManager
     std::vector<Bullet>& bullets, const Mesh& bulletMesh)
     : map(map), tank(tank), enemies(enemies), bullets(bullets), bulletMesh(bulletMesh) {}
 
+CollisionSystem::~CollisionSystem() { delete debugMesh; }
+
 bool CollisionSystem::canTankOccupy(const glm::vec3& position, float radius) const {
     for (const MapBoundary& boundary : map.getBoundaries()) {
         if (collidesCircleBox(position, radius, boundary.position, boundary.collider.halfSize)) return false;
@@ -273,11 +275,6 @@ void CollisionSystem::drawDebug() {
     glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(debugMesh->vertices.size()));
     glBindVertexArray(0);
     glDepthFunc(previousDepthFunc);
-}
-
-void CollisionSystem::releaseDebug() {
-    delete debugMesh;
-    debugMesh = nullptr;
 }
 
 int CollisionSystem::playerContact() {

@@ -20,6 +20,10 @@ struct WaveInfo {
 // 충돌 판정은 CollisionSystem에서 처리한다.
 class EnemyManager {
 public:
+	EnemyManager() = default;
+	~EnemyManager();
+	EnemyManager(const EnemyManager&) = delete;
+	EnemyManager& operator=(const EnemyManager&) = delete;
 	std::vector<Enemy*> pool;
 	std::vector<WaveInfo> waves;
 
@@ -73,6 +77,7 @@ public:
 	std::string statusText() const; // 창 제목용
 
 private:
+	void release();
 	int clearedWave = 0;
 	int clearedBonus = 0;
 	float mapHalfWidth = 0.f;

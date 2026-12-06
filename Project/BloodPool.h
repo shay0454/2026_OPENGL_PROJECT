@@ -39,6 +39,10 @@ public:
 //   update(): 매 프레임
 class BloodPoolManager {
 public:
+	BloodPoolManager() = default;
+	~BloodPoolManager();
+	BloodPoolManager(const BloodPoolManager&) = delete;
+	BloodPoolManager& operator=(const BloodPoolManager&) = delete;
 	std::vector<BloodPoolMesh*> pools;
 
 	glm::vec3 color{ 0.55f, 0.03f, 0.03f };
@@ -65,6 +69,7 @@ public:
 	void update(float deltaTime);
 
 private:
+	void release();
 	static void makeDisc(int segments, std::vector<Vertex>& vertices, std::vector<Arr3>& indices);
 	void applyTransform(BloodPoolMesh* pool, float radius);
 	BloodPoolMesh* findMergeTarget(const glm::vec3& worldPos);
