@@ -20,33 +20,18 @@
 #include"CreateCodes.h"
 #include"WeaponManager.h"
 #include"BulletManager.h"
+#include"GameSetup.h"
 
-EnemyManager* enemyManager = nullptr;
-BloodPoolManager* bloodPools = nullptr;
-LowPolyTank* activeTank = nullptr;
-std::vector<Bullet>* activeBullets = nullptr;
 int tankHp = 100;
 std::string lastTitle;
 bool showCollisionDebug = false;
 
 // 시작 화면 → 전투 → 결과(승리/패배)
-GameState gameState = GameState::Title;
-GameUI* gameUI = nullptr;
 PlayerHitFeedback hitFeedback;
-Boss* boss = nullptr;
-Mesh* bossShellMesh = nullptr;
 bool bossSpawned = false;
 float victoryDelay = 0.f; // 보스 처치 후 결과 화면까지 잠깐 기다림
 
-Map* map = nullptr;
-Mesh* bulletMesh = nullptr;
-std::vector<Bullet> bullets;
-CollisionSystem* collisionSystem = nullptr;
-ExplosionManager* explosionManager = nullptr;
 WeaponManager* weaponManager = nullptr;
-Light tankSpotLight({ 0.f, 0.f, 0.f }, { 1.f, 0.9f, 0.76f }, 2.f);
-Light muzzleFlash({ 0.f, 0.f, 0.f }, { 1.f, 0.65f, 0.2f }, 0.f);
-Light explosionLight({ 0.f, 0.f, 0.f }, { 1.f, 0.45f, 0.1f }, 0.f);
 float explosionTime = 0.f;
 const float explosionDuration = 0.35f;
 
@@ -217,22 +202,6 @@ void drawGame(float deltaTime) {
 	gameUI->draw(gameState, hud);
 }
 
-void cleanupCameras() {
-	for (CameraManager* camera : cameras) delete camera;
-	cameras.clear();
-	curCamera = nullptr;
-}
-
-class OpenGLCleanup {
-public:
-	~OpenGLCleanup() {
-		if (shaderProgramID) glDeleteProgram(shaderProgramID);
-		if (texture.id != 0 && texture.id != static_cast<GLuint>(-1)) glDeleteTextures(1, &texture.id);
-		cleanupCameras();
-		glfwDestroyWindow(window);
-		glfwTerminate();
-	}
-};
 int main() {
 	if (OPENGLinit() != 0) {
 		cleanupCameras();
@@ -263,55 +232,26 @@ int main() {
 		delete map;
 		return 1;
 	}
-	LowPolyTank* tank = new LowPolyTank(pg);
-	boss = new Boss(pg); // 보스는 등장 전까지 그려지지 않음
-	tank->syncTopLightPosition();
-	models.push_back(tank);
-	tankSpotLight.type = LightType::Spot;
-	tankSpotLight.innerAngle = 15.f;
-	tankSpotLight.outerAngle = 22.f;
-	lightManger.add(tankSpotLight);
-
-	bulletMesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
-	bulletMesh->color = { 1.f, 0.8f, 0.2f };
-	bulletMesh->collider = Collider::circle(0.06f);
-	bossShellMesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
-	bossShellMesh->color = { 1.f, 0.3f, 0.1f };
-	lightManger.add(muzzleFlash);
-	lightManger.add(explosionLight);
+	LowPolyTank* tank = createTank();
+	boss = createBoss(); // 보스는 등장 전까지 그려지지 않음
+	bulletMesh = createPlayerBulletMesh();
+	bossShellMesh = createBossShellMesh();
+	if (!bulletMesh || !bossShellMesh) {
+		cleanupGame(tank);
+		return 1;
+	}
+	initGameLights(tankSpotLight, muzzleFlash, explosionLight);
 	BulletManager localBulletManager(bullets, *bulletMesh);
 	bulletManager = &localBulletManager;
 	WeaponManager localWeaponManager(*tank, bullets, muzzleFlash);
 	weaponManager = &localWeaponManager;
 
 
-	// 바닥 뒤에 등록하여 반투명 피웅덩이를 바닥 위에 그림
-	bloodPools->init(80); // 중첩되며 커지므로 넉넉하게 (5웨이브 적 72마리)
-	enemyManager->init(30, Map::totalWidth, Map::totalDepth);
 	CollisionSystem collision(*map, *tank, *enemyManager, bullets, *bulletMesh);
-	collisionSystem = &collision;
-	collision.setBoss(boss);
-	activeTank = tank;
-	activeBullets = &bullets;
-	resetGame();
+	initGame(*tank, collision);
 
-	InitBuffer();
-	gameUI->init();
-	gameState = GameState::Title;
-	glfwSetWindowUserPointer(window, curCamera);
-	glfwSetKeyCallback(window, callback);
-
-	float wallHeight = 1.f;
-	float cameraMargin = 0.3f;
 	glm::vec3 cameraOffset(0.f, 8.f, 6.f);
-	glm::vec3 viewDirection = glm::normalize(cameraOffset);
-	curCamera->cameraTarget = { 0.f, wallHeight * 0.5f, 0.f };
-	curCamera->cameraPosition = curCamera->cameraTarget + cameraOffset;
-	const glm::vec3 baseCameraTarget = curCamera->cameraTarget; // 화면 흔들림 기준
-	curCamera->perspectiveMode = false;
-	curCamera->orthoHalfHeight =
-		(Map::totalDepth * viewDirection.y + wallHeight * viewDirection.z) * 0.5f + cameraMargin;
-	curCamera->orthoMinHalfWidth = Map::totalWidth * 0.5f + cameraMargin;
+	const glm::vec3 baseCameraTarget = initGameCamera(cameraOffset); // 화면 흔들림 기준
 
 	float curTime = glfwGetTime();
 	while (!glfwWindowShouldClose(window)) {
@@ -333,18 +273,6 @@ int main() {
 		glfwPollEvents();
 	}
 
-	lightManger.remove(tank->getTopLight());
-	lightManger.remove(tankSpotLight);
-	lightManger.remove(muzzleFlash);
-	lightManger.remove(explosionLight);
-	delete bulletMesh;
-	delete bossShellMesh;
-	delete boss;
-	boss = nullptr;
-	delete explosionManager;
-	delete map;
-	models.clear();
-	delete tank;
-	meshes.clear();
+	cleanupGame(tank);
 	return 0;
 }

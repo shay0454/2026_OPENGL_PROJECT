@@ -8,6 +8,13 @@ class LowPolyTank;
 class Boss;
 class WeaponManager;
 struct HudInfo;
+struct Light;
+LowPolyTank* createTank();
+Boss* createBoss();
+Mesh* createPlayerBulletMesh();
+Mesh* createBossShellMesh();
+void initGameLights(Light& tankSpotLight, Light& muzzleFlash, Light& explosionLight);
+glm::vec3 initGameCamera(const glm::vec3& cameraOffset);
 HudInfo createHudInfo(int hp, const EnemyManager& enemies, const LowPolyTank& tank,
     const Boss& boss, const WeaponManager& weapons);
 bool buildRobotParts(Robot* robot);

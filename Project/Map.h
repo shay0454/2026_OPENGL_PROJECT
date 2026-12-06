@@ -4,9 +4,9 @@
 #include <vector>
 #include "ParsingObj.h"
 #include "LightManager.h"
-#include "global.h"
 
 extern LightManager lightManger;
+extern std::vector<Mesh*> meshes;
 
 struct MapBoundary {
 	glm::vec3 position;

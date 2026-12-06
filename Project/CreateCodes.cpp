@@ -4,6 +4,55 @@
 #include "LowPolyTank.h"
 #include "Boss.h"
 #include "WeaponManager.h"
+#include "Map.h"
+
+LowPolyTank* createTank() {
+    LowPolyTank* tank = new LowPolyTank(pg);
+    tank->syncTopLightPosition();
+    models.push_back(tank);
+    return tank;
+}
+
+Boss* createBoss() {
+    return new Boss(pg);
+}
+
+Mesh* createPlayerBulletMesh() {
+    Mesh* mesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
+    if (!mesh) return nullptr;
+    mesh->color = { 1.f, 0.8f, 0.2f };
+    mesh->collider = Collider::circle(0.06f);
+    return mesh;
+}
+
+Mesh* createBossShellMesh() {
+    Mesh* mesh = pg.loadMeshlFromObj("assets/models/primitives/box.obj");
+    if (!mesh) return nullptr;
+    mesh->color = { 1.f, 0.3f, 0.1f };
+    return mesh;
+}
+
+void initGameLights(Light& tankSpotLight, Light& muzzleFlash, Light& explosionLight) {
+    tankSpotLight.type = LightType::Spot;
+    tankSpotLight.innerAngle = 15.f;
+    tankSpotLight.outerAngle = 22.f;
+    lightManger.add(tankSpotLight);
+    lightManger.add(muzzleFlash);
+    lightManger.add(explosionLight);
+}
+
+glm::vec3 initGameCamera(const glm::vec3& cameraOffset) {
+    float wallHeight = 1.f;
+    float cameraMargin = 0.3f;
+    glm::vec3 viewDirection = glm::normalize(cameraOffset);
+    curCamera->cameraTarget = { 0.f, wallHeight * 0.5f, 0.f };
+    curCamera->cameraPosition = curCamera->cameraTarget + cameraOffset;
+    curCamera->perspectiveMode = false;
+    curCamera->orthoHalfHeight =
+        (Map::totalDepth * viewDirection.y + wallHeight * viewDirection.z) * 0.5f + cameraMargin;
+    curCamera->orthoMinHalfWidth = Map::totalWidth * 0.5f + cameraMargin;
+    return curCamera->cameraTarget;
+}
 
 HudInfo createHudInfo(int hp, const EnemyManager& enemies, const LowPolyTank& tank,
     const Boss& boss, const WeaponManager& weapons) {
